@@ -75,16 +75,35 @@ RU: dict[str, str] = {
         "Пункт в контекстном меню Проводника и ярлык «Отправить»",
     "Log: ": "Лог: ",
     "Interface language": "Язык интерфейса",
+    "Switch to light theme": "Переключить на светлую тему",
+    "Switch to dark theme": "Переключить на тёмную тему",
+    "Theme": "Тема оформления",
     "Browse": "Обзор",
     "Folder": "Папка",
     "Cancel": "Отмена",
     "Save": "Сохранить",
     "Delete": "Удалить",
+    "Prepare for removal removes this copy's Explorer shortcuts. Component and data cleanup is separate.": "Подготовка к удалению снимает интеграцию этой копии с Проводником. Компоненты и данные очищаются отдельно.",
+    "Prepare for removal": "Подготовить к удалению",
     "Apply": "Применить",
     "Close": "Закрыть",
     "Continue": "Продолжить",
     "Install": "Установить",
     "Details": "Подробнее",
+    "All components installed": "Все компоненты установлены",
+    "Install missing": "Установить недостающие",
+    "Installed": "Установлено",
+    "Not found": "Не найдено",
+    "Ready": "Готов к работе",
+    "Starting installation...": "Запуск установки...",
+    "Installation error: ": "Ошибка установки: ",
+    "Open file": "Открыть файл",
+    "Open folder": "Открыть папку",
+    "No local files were received. Use Browse to select files.": "Локальные файлы не получены. Выберите файлы через «Обзор».",
+    "Could not initialize the application. Restart it and check the log.": "Не удалось загрузить приложение. Перезапустите его и проверьте журнал.",
+    "Select a result to open.": "Выберите результат для открытия.",
+    "The result no longer exists: {path}": "Результат больше не существует: {path}",
+    "No supported files found in this folder.": "В выбранной папке не найдено поддерживаемых файлов.",
 
     # --- input selector ----------------------------------------------------
     "Path to a file, or several files...": "Путь к файлу или несколько файлов...",
@@ -120,6 +139,12 @@ RU: dict[str, str] = {
     "ℹ Skipped missing files: {n}": "ℹ Пропущено несуществующих файлов: {n}",
     "ℹ Conversion cancelled.": "ℹ Конвертация отменена.",
     "ℹ Cancelling...": "ℹ Отмена...",
+    "The application is closing.": "Приложение закрывается.",
+    "A conversion is already running. Return to its tab to cancel it.":
+        "Конвертация уже выполняется. Для отмены вернитесь на её вкладку.",
+    "Cancelling — waiting for current files...": "Отмена — ждём текущие файлы...",
+    "Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.":
+        "Отменено: {n}. Завершено: {ok}; ошибок: {failed}. Частичные результаты могут сохраниться.",
     "ℹ Cancelling — waiting for the files in progress...":
         "ℹ Отмена — ждём завершения текущих файлов...",
     "✗ Could not create the output folder: {e}":
@@ -132,16 +157,48 @@ RU: dict[str, str] = {
     "✓ Done: {ok} files → {path}": "✓ Готово: {ok} файлов → {path}",
 
     # --- MarkItDown tab ----------------------------------------------------
+    "Convert any supported file to Markdown with Microsoft MarkItDown.":
+        "Конвертация любого поддерживаемого файла в Markdown с помощью Microsoft MarkItDown.",
+    "Where to save the result...": "Куда сохранить результат...",
     "Output file (.md):": "Выходной файл (.md):",
     "Extract images into a folder next to the file":
         "Извлекать изображения в папку рядом с файлом",
     "Folder for the finished .md files": "Папка, куда сложить готовые .md",
     "ℹ Images extracted: {n} → {path}": "ℹ Извлечено изображений: {n} → {path}",
+    "ℹ Images extracted: {n}": "ℹ Извлечено изображений: {n}",
 
     # --- Pandoc tab --------------------------------------------------------
+    "Two-way conversion of document formats via Pandoc.":
+        "Полноценная двунаправленная конвертация форматов документов через Pandoc.",
+    "Table of contents (--toc)": "Оглавление (--toc)",
+    "Number sections (--number-sections)": "Нумерация разделов (--number-sections)",
+    "Code highlight style:": "Подсветка кода:",
+    "PDF engine:": "PDF-движок:",
+    "Unknown PDF engine. Choose Chromium or LaTeX.": "Неизвестный PDF-движок. Выберите Chromium или LaTeX.",
+    "Unknown code highlight style.": "Неизвестный стиль подсветки кода.",
+    "MiKTeX is missing required packages. Install them explicitly in MiKTeX Console, then retry. "
+    "DocForge does not change automatic installation settings.":
+        "В MiKTeX не хватает необходимых пакетов. Установите их явно через MiKTeX Console и повторите. "
+        "DocForge не меняет настройку автоматической установки.",
+    "Specify margins as a non-negative value with cm, mm or in.":
+        "Укажите неотрицательные поля с единицей cm, mm или in.",
+    "HTML is printed with its original layout; TOC, section numbering and code highlighting are not applied.":
+        "HTML печатается с исходной вёрсткой; оглавление, нумерация разделов и подсветка кода не применяются.",
+    "Some document options are not supported by this output format and are ignored.":
+        "Часть параметров документа не поддерживается этим форматом и не применяется.",
+    "The table of contents is generated or refreshed by the document editor.":
+        "Оглавление создаётся или обновляется в редакторе документа.",
+    "Margins:": "Поля страницы:",
+    "Presets:": "Пресеты:",
+    "Preset name:": "Название пресета:",
+    "My preset": "Мой пресет",
     "Output format:": "Формат вывода:",
     "Settings ▸": "Настройки ▸",
     "Settings ▾": "Настройки ▾",
+    "Settings": "Настройки",
+    "— Select preset —": "— Выберите пресет —",
+    "Delete preset «{name}»?": "Удалить пресет «{name}»?",
+    "No recent files": "Нет недавних файлов",
     "Preset:": "Пресет:",
     "A ready-made set of settings — applied on selection":
         "Готовый набор настроек — применяется при выборе",
@@ -172,6 +229,7 @@ RU: dict[str, str] = {
         "ℹ Большой HTML-файл ({size} МБ). Если конвертация медленная или требует много памяти, рекомендуется вкладка MarkItDown.",
 
     # --- Images tab --------------------------------------------------------
+    "Where to save the images...": "Куда сохранить изображения...",
     "Extracting images from files (docx, pptx, pdf, epub and others)":
         "Извлечение изображений из файлов (docx, pptx, pdf, epub и др.)",
     "Image folder:": "Папка для изображений:",
@@ -194,6 +252,13 @@ RU: dict[str, str] = {
     "✗ Could not process files: {failed}": "✗ Не удалось обработать файлов: {failed}",
 
     # --- overwrite protection ---------------------------------------------
+    "Unknown conflict policy.": "Неизвестный способ обработки конфликтов.",
+    "Input file is missing or unavailable: {path}": "Исходный файл отсутствует или недоступен: {path}",
+    "Skipped to protect a source file: {path}": "Пропущено для защиты исходного файла: {path}",
+    "No safe input files to process. Change the selection or output path.":
+        "Нет файлов для безопасной обработки. Измените выбор или путь результата.",
+    "Conflicting results: {n} of {total}.\nSave alongside or overwrite existing results? Jobs with the same target will receive distinct names. Source files are always protected.":
+        "Конфликтующие результаты: {n} из {total}.\nСохранить рядом или перезаписать существующие результаты? Задания с одинаковым путём получат разные имена. Исходные файлы всегда защищены.",
     "Path conflict": "Совпадение путей",
     "The result file is the same as the source — converting would destroy the "
     "original.\n\nChange the output path.":
@@ -211,6 +276,8 @@ RU: dict[str, str] = {
     "Save as {name}": "Сохранить как {name}",
     "Overwrite": "Перезаписать",
     "Already exists: {n} of {total}.": "Уже существует: {n} из {total}.",
+    "Already exists: {n} of {total}.\nSave them alongside under free names, or overwrite?":
+        "Уже существует: {n} из {total}.\nСохранить их рядом под свободными именами или перезаписать?",
     "Save them alongside under free names, or overwrite?":
         "Сохранить их рядом под свободными именами или перезаписать?",
     "Save alongside": "Сохранить рядом",
@@ -230,6 +297,15 @@ RU: dict[str, str] = {
         "MiKTeX — вывод в PDF во вкладке Pandoc (движок LaTeX)",
     "Chromium — browser-style PDF in the Pandoc tab":
         "Chromium — PDF «как браузер» во вкладке Pandoc",
+    "Chromium — HTML/CSS styling for PDF output":
+        "Chromium — PDF вёрстка веб-страницей",
+    "Install or check components": "Установить или проверить компоненты",
+    "Entry in the context menu": "Пункт в контекстном меню Проводника",
+    "Right-click a file → the entry opens DocForge with it.":
+        "Правый клик по файлу открывает его в DocForge.",
+    "Drop files here": "Перетащите файлы сюда",
+    "Supported formats will be routed automatically":
+        "Поддерживаемые форматы определятся автоматически",
     "Source: {source}": "Источник: {source}",
     "  —  ✓ already installed": "  —  ✓ уже установлено",
     "  —  required": "  —  обязательно",
@@ -285,8 +361,8 @@ RU: dict[str, str] = {
         "Settings и включите 'Always install missing packages on-the-fly'",
     "Pandoc exceeded the memory limit (4 GB). For large HTML documents, please use the MarkItDown tab.":
         "Pandoc превысил лимит памяти (4 ГБ). Для больших HTML-документов используйте вкладку MarkItDown.",
-    "No pandoc was found: please install Pandoc from the Components dialog.":
-        "Pandoc не найден: установите его через диалог «Компоненты».",
+    "Pandoc is missing. Reinstall DocForge, or restore Pandoc in the project environment when running from source.":
+        "Pandoc отсутствует. Переустановите DocForge или восстановите Pandoc в окружении проекта при запуске из исходников.",
 
     # --- presets (core/presets.py) -----------------------------------------
     "Print-ready — PDF, 2 cm margins": "Для печати — PDF, поля 2 см",
@@ -318,6 +394,43 @@ RU: dict[str, str] = {
         "Загрузка Chromium (~150 МБ, может занять несколько минут)...",
     "winget is unavailable. Install the component manually (id: {id}).":
         "winget недоступен. Установите компонент вручную (id: {id}).",
+    "Playwright driver not found. Install Playwright or run 'playwright install chromium' manually.":
+        "Драйвер Playwright не найден. Установите Playwright или запустите 'playwright install chromium' вручную.",
+
+    # --- UI & Theme --------------------------------------------------------
+    "Interface language": "Язык интерфейса",
+    "Switch to light theme": "Переключить на светлую тему",
+    "Switch to dark theme": "Переключить на тёмную тему",
+    "Drop files here": "Перетащите файлы сюда",
+    "Supported formats will be routed automatically":
+        "Поддерживаемые форматы определятся автоматически",
+    "Open": "Открыть",
+    "Open file": "Открыть файл",
+    "Open folder": "Открыть папку",
+    "Checking...": "Проверка...",
+    "MarkItDown + Pandoc + PyMuPDF — conversion core": "MarkItDown + Pandoc + PyMuPDF — ядро конвертации",
+    "Needs attention": "Нужна проверка",
+    "All components ready": "Все компоненты готовы",
+    "Check again": "Проверить снова",
+    "Checking local operations...": "Проверяются локальные операции...",
+    "Check complete. Expand a component for its version and location.":
+        "Проверка завершена. Раскройте компонент, чтобы увидеть версию и расположение.",
+    "Component checks run local operations. Existing tools and shared browser caches remain external to DocForge.":
+        "Проверяются локальные операции. Существующие инструменты и общие кеши браузеров не принадлежат DocForge.",
+    "Included with DocForge": "В составе DocForge",
+    "Installed by DocForge": "Установлен DocForge",
+    "Existing shared installation": "Существующая общая установка",
+    "Ownership not confirmed": "Принадлежность не подтверждена",
+    "Application bundle": "Поставка приложения",
+    "Unverified private directory": "Собственный каталог без подтверждения установки",
+    "External path or shared browser cache": "Внешний путь или общий кеш браузеров",
+    "Legacy application directory": "Старый каталог приложения",
+    "Existing installation / Python environment": "Существующая установка / окружение Python",
+    "Compatible Playwright browser revision not found": "Совместимая с Playwright версия Chromium не найдена",
+    "Pandoc binary not found": "Бинарник Pandoc не найден",
+    "Log: ": "Лог: ",
+    "Context menu entry in Explorer and \"Send to\"":
+        "Пункт в контекстном меню Проводника и «Отправить»",
 
     # --- Explorer verb -----------------------------------------------------
     "Convert with DocForge": "Конвертировать через DocForge",
@@ -326,4 +439,45 @@ RU: dict[str, str] = {
     "Language changed": "Язык изменён",
     "The interface language has been changed. Restart DocForge to apply it.":
         "Язык интерфейса изменён. Перезапустите DocForge, чтобы применить.",
+    # Component installation
+    'Install ffmpeg': 'Установить ffmpeg',
+    'Install Chromium': 'Установить Chromium',
+    'Install separate MiKTeX': 'Установить отдельный MiKTeX',
+    'Cancel installation': 'Отменить установку',
+    'Cancelling installation...': 'Отмена установки...',
+    'Installation is running. You can close this dialog.': 'Идёт установка. Это окно можно закрыть.',
+    'The conversion core is included with DocForge. If it is damaged, reinstall the application. For source runs, use the project environment.': 'Ядро входит в DocForge. При повреждении переустановите приложение. Для запуска из исходников используйте окружение проекта.',
+    'miktex.org + CTAN — separate portable MiKTeX with LaTeX packages. Existing installations and automatic package settings are preserved. Download may exceed 500 MB.': 'miktex.org + CTAN — отдельный переносимый MiKTeX с пакетами LaTeX. Существующие установки и настройки автоустановки сохраняются. Загрузка может превышать 500 МБ.',
+    'cdn.playwright.dev — the browser version required by the bundled Playwright. Only the DocForge folder is used.': 'cdn.playwright.dev — версия браузера для встроенного Playwright. Используется только папка DocForge.',
+    'Component folders must not contain links or junctions.': 'Папки компонентов не должны содержать ссылки или точки соединения.',
+    'Another component installation is running.': 'Уже идёт установка другого компонента.',
+    'This component is already ready.': 'Этот компонент уже готов к работе.',
+    'The component folder already exists. Its files were preserved. Restore the component manually before retrying.': 'Папка компонента уже существует. Её файлы сохранены. Восстановите компонент вручную перед повторной попыткой.',
+    'Unknown installable component.': 'Неизвестный компонент для установки.',
+    'The download redirected to an insecure address.': 'Источник перенаправил загрузку на незащищённый адрес.',
+    'The download exceeds the allowed size.': 'Размер загрузки превышает допустимый.',
+    'Downloaded {received} MB of {total} MB': 'Загружено {received} МБ из {total} МБ',
+    'The download was interrupted. Retry the installation.': 'Загрузка прервана. Повторите установку.',
+    'The downloaded file failed SHA-256 verification. Retry the installation.': 'Загруженный файл не прошёл проверку SHA-256. Повторите установку.',
+    'The archive exceeds the allowed size.': 'Размер архива превышает допустимый.',
+    'The archive contains an unsafe path.': 'Архив содержит небезопасный путь.',
+    'Installation timed out. Retry the installation.': 'Время установки истекло. Повторите установку.',
+    'The bundled Playwright driver is missing. Reinstall DocForge.': 'Встроенный драйвер Playwright отсутствует. Переустановите DocForge.',
+    'Downloading MiKTeX packages...': 'Загрузка пакетов MiKTeX...',
+    'Installing a separate portable MiKTeX...': 'Установка отдельного переносимого MiKTeX...',
+    'Installing the LaTeX packages required by DocForge...': 'Установка пакетов LaTeX для DocForge...',
+    'Downloading the selected component...': 'Загрузка выбранного компонента...',
+    'Checking the installed component with a real operation...': 'Проверка установленного компонента реальной операцией...',
+    'The installed component failed its operation check.': 'Установленный компонент не прошёл проверку работы.',
+    'Installation complete. The component is ready.': 'Установка завершена. Компонент готов к работе.',
+    'Installation cancelled. You can retry.': 'Установка отменена. Её можно повторить.',
+    'Installation failed. You can retry.': 'Установка не выполнена. Её можно повторить.',
+    'Wait for the conversion to finish before installing components.': 'Дождитесь завершения конвертации перед установкой компонентов.',
+    'Wait for the component installation to finish.': 'Дождитесь завершения установки компонента.',
+    'Check the components before installing.': 'Перед установкой выполните проверку компонентов.',
+
+
+    "MiKTeX did not create an isolated portable installation.": "MiKTeX не создал изолированную переносимую установку.",
+    "MiKTeX preparation needs Pandoc. Restore the conversion core first.": "Для подготовки MiKTeX нужен Pandoc. Сначала восстановите ядро конвертации.",
+
 }

@@ -90,24 +90,24 @@ are extracted with PyMuPDF; other formats via MarkItDown.
 
 ### General
 
-- Dark theme
-- Russian and English interface — switch it in the status bar (restart to apply)
+- Dual themes (Fluent Dark and Light) — switch anytime via the header theme button
+- Russian and English interface — switch instantly from the header dropdown without restarting
 - UTF-8 throughout — Cyrillic and other non-Latin text works out of the box
-- Conversion runs in a background thread — UI stays responsive
+- Non-blocking async execution — UI stays fluid and responsive during conversions
 - Browse dialogs show only supported file types by default
 - **Components** and **Integration** buttons (top-right corner) — manage dependencies and
   Windows shortcuts at any time, not just on first launch
-- On first launch a setup window installs MarkItDown and Pandoc automatically and
-  lets you opt into the optional components
+- The EXE includes the conversion core; optional components require individual
+  actions in **Components**. Installation can be cancelled and retried
 
 ---
 
 ## Requirements
 
-- Windows 10 or 11
-- Python 3.10 or newer ([python.org](https://www.python.org/downloads/), tick "Add Python to PATH")
-- Internet connection on first launch (downloads the Pandoc binary automatically)
-- PDF output additionally needs MiKTeX — the setup window can install it for you
+- Windows 10 or 11 (with Microsoft Edge WebView2 runtime, preinstalled on modern Windows)
+- Python 3.14 or newer (if running from source; tick "Add Python to PATH")
+- Internet for optional component downloads; the EXE includes Pandoc
+- PDF output additionally needs MiKTeX or Playwright Chromium — the setup window can install them for you
 
 ---
 
@@ -115,7 +115,7 @@ are extracted with PyMuPDF; other formats via MarkItDown.
 
 ### 1. Prebuilt Binaries (recommended)
 
-Download `DocForge-Setup-1.0.1.exe` (or the portable `DocForge-Portable-1.0.1.zip`) from the [Releases](https://github.com/Lueur3/docforge/releases) page. The installer configures desktop, start menu, and SendTo shortcuts.
+Download `DocForge-Setup-2.0.0.exe` (or the portable `DocForge-Portable-2.0.0.zip`) from the [Releases](https://github.com/Lueur3/docforge/releases) page. The installer configures desktop, start menu, and SendTo shortcuts.
 
 ### 2. Run from source (for development)
 
@@ -128,12 +128,15 @@ pip install -e .
 python main.py
 ```
 
-Dependencies are declared in `pyproject.toml`, so `pip install -e .` installs everything
-and also registers a `docforge` command. A virtual environment is optional but recommended.
+`pip install -e .` installs the libraries from `pyproject.toml` and the `docforge` command.
+For source runs, prepare a Pandoc binary separately: install it on PATH, place it
+in `bin/pandoc.exe`, or set `PYPANDOC_PANDOC`. Use a virtual environment.
 
-On the first launch, a setup window lists every component with its download source.
-MarkItDown and Pandoc (required core) are installed automatically; the optional
-components — ffmpeg and MiKTeX — have toggles you can switch off.
+**Components** checks real operations and shows versions, sources and locations.
+Chromium, ffmpeg and a separate portable MiKTeX are installed individually into
+`%APPDATA%/DocForge/components/` (or `DOCFORGE_DATA/components/` when configured).
+Failure or cancellation does not publish an incomplete component. Existing folders
+are preserved. Repair a damaged EXE core by reinstalling DocForge; the app does not run pip.
 
 ---
 
@@ -144,26 +147,35 @@ components — ffmpeg and MiKTeX — have toggles you can switch off.
 Enables converting audio and video files in the MarkItDown tab
 (e.g. extracting transcripts from `.mp3`, `.mp4`, `.wav`).
 
-Installed from the **Components** dialog (button in the top-right corner), on first launch
-or any time later. The app uses [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg)
-— no manual download needed. If ffmpeg is already in your system PATH, it is detected automatically.
+**Components** downloads the FFmpeg 9.1 build from
+[GyanD](https://github.com/GyanD/codexffmpeg/releases/tag/9.1), licensed under GPLv3.
+The archive is checked against SHA-256 before extraction; ffmpeg, ffprobe and
+license files are stored in the private folder. An existing working ffmpeg on PATH
+or from `imageio-ffmpeg` is detected without another installation.
 
 ### MiKTeX — PDF output
 
-Required only for the **PDF** output format in the Pandoc tab. The setup window installs it
-via `winget`; you can also install it manually from [miktex.org](https://miktex.org/).
+Optional: used for **PDF** with the **LaTeX** engine. **Install separate MiKTeX**
+downloads the official console utility from a fixed CTAN mirror and checks
+its SHA-256 published on the [MiKTeX download page](https://miktex.org/download) and creates a portable installation with packages from CTAN. Existing
+MiKTeX installations, Windows PATH and automatic package settings are preserved.
+The native MiKTeX utility may update shared maintenance and diagnostic timestamps
+in the registry; those timestamps do not establish DocForge ownership.
 
-The app uses the `xelatex` engine (handles Cyrillic) and enables MiKTeX's
-on-the-fly package installation automatically, so the first PDF build pulls any
-missing LaTeX packages without prompting. The first PDF conversion may therefore
-take a minute while those packages download.
+During explicit installation, a PDF with Cyrillic, a formula, a table and syntax
+highlighting prepares its required packages inside the new portable copy.
+Only this installation step may fetch packages; the final operation check disables downloads. The download may exceed 500 MB.
+Other documents may require additional packages; conversion never downloads them
+automatically. For an existing MiKTeX, install missing packages explicitly in its
+MiKTeX Console.
 
 ### Chromium — browser-style PDF
 
 An alternative PDF engine that renders through a Chromium browser (via Playwright), so the
 PDF looks like a web page — full width, modern CSS — rather than a LaTeX document. Pick it
 in the Pandoc tab's **PDF — engine** dropdown. Installed from the **Components** dialog
-(`pip install playwright` plus a ~150 MB Chromium download).
+using its individual button. The EXE includes Playwright and its driver; a compatible
+Chromium is downloaded into the private DocForge folder, preserving other projects' shared Playwright caches.
 
 ---
 
@@ -192,7 +204,7 @@ in the Pandoc tab's **PDF — engine** dropdown. Installed from the **Components
 2. Choose the destination folder
 3. Click **Extract images**
 
-The status line at the bottom of a tab shows the latest result; **Details** opens the full log of the run in a separate window, and **Folder** opens the result in Explorer.
+The status line at the bottom shows the latest result; **Details** toggles an inline log console, and **Open file / Open folder** opens the result directly in Explorer.
 
 ---
 
@@ -219,7 +231,7 @@ python build_exe.py
 
 - Builds into `dist\DocForge\` (no temporary extraction overhead, startup in ~200–350 ms).
 - Standalone executable: `dist\DocForge\DocForge.exe`.
-- If **Inno Setup 6** is installed, an installer `dist\DocForge-Setup-1.0.1.exe` is generated automatically.
+- If **Inno Setup 6** is installed, an installer `dist\DocForge-Setup-2.0.0.exe` is generated automatically.
 
 ### 2. Manual Inno Setup build
 
@@ -247,8 +259,8 @@ installer.iss              Inno Setup installer script
 pyproject.toml             package metadata, dependencies, ruff config
 tests/test_smoke.py        offline self-test of all conversion paths
 docforge/
-  app.py                   entry point: logging, theme, deps, window
-  theme.py                 dark theme
+  app.py                   entry point: logging, WebView2 window, single instance
+  api.py                   Python to web UI bridge (pywebview API)
   logging_setup.py         file logging (non-blocking on startup)
   proc.py                  shared subprocess flag (no console window)
   core/                    logic, no UI
@@ -264,15 +276,13 @@ docforge/
     latex.py               LaTeX engine discovery (MiKTeX)
     ffmpeg.py              ffmpeg discovery
     installer.py           dependency checks + install worker
-  ui/                      PyQt6 interface
-    window.py              main window with lazy tab loading (LazyTabWidget)
-    setup_dialog.py        Components dialog
-    widgets.py             status line + log window
-    inputs.py              file/folder selector shared by the tabs
-    dialogs.py             overwrite-protection prompts
-    integration_dialog.py  Windows integration dialog
-    file_filters.py        supported extensions + Browse filters
-    tabs/                  MarkItDown / Pandoc / Images tabs
+    conflicts.py           path conflict detection & name reservation
+    scanner.py             folder scanning & selection summaries
+    file_filters.py        supported file extensions
+  dist_ui/                 web UI (HTML5 / CSS / JS)
+    index.html             application window layout
+    styles.css             Fluent Dark theme styles
+    app.js                 UI logic and pywebview.api bindings
   resources/app.ico        application icon
 ```
 

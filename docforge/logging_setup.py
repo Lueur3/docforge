@@ -5,7 +5,9 @@ import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-LOG_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "DocForge" / "logs"
+from docforge.core.paths import user_data_dir
+
+LOG_DIR = user_data_dir() / "logs"
 LOG_FILE = LOG_DIR / "docforge.log"
 
 _FORMAT = "%(asctime)s | %(levelname)-7s | %(name)s.%(funcName)s:%(lineno)d | %(message)s"
@@ -27,16 +29,15 @@ def _log_environment(log: logging.Logger) -> None:
     log.info("Python: %s (%s)", platform.python_version(), sys.executable)
     if getattr(sys, "frozen", False):
         log.info("Режим: скомпилированный standalone (.exe)")
-    for pkg in ("PyQt6", "markitdown", "pypandoc", "pymupdf", "imageio-ffmpeg", "playwright"):
+    # pkg versions logged at startup
+    for pkg in ("pywebview", "markitdown", "pypandoc", "pymupdf", "imageio-ffmpeg", "playwright"):
         try:
             log.info("Пакет %s: %s", pkg, version(pkg))
         except (PackageNotFoundError, Exception):
             pass
 
 
-def _qt_message_handler(mode, context, message: str) -> None:
-    """Route Qt's internal warnings into our log."""
-    logging.getLogger("Qt").warning("%s", message)
+
 
 
 def setup_logging() -> Path:
@@ -44,17 +45,20 @@ def setup_logging() -> Path:
 
     Returns the log file path. Safe to call more than once.
     """
+    log_dir = user_data_dir() / "logs"
+    log_file = log_dir / "docforge.log"
+
     root = logging.getLogger()
     if root.handlers:  # already configured
-        return LOG_FILE
+        return log_file
 
     fmt = logging.Formatter(_FORMAT, datefmt=_DATEFMT)
     root.setLevel(logging.DEBUG)
 
     try:
-        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
         file_handler = logging.handlers.RotatingFileHandler(
-            LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+            log_file, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
         )
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(fmt)
@@ -65,7 +69,7 @@ def setup_logging() -> Path:
             fallback.setLevel(logging.DEBUG)
             fallback.setFormatter(fmt)
             root.addHandler(fallback)
-        root.warning("Не удалось инициализировать файл лога %s: %s", LOG_FILE, e)
+        root.warning("Не удалось инициализировать файл лога %s: %s", log_file, e)
 
     for noisy in _NOISY_LOGGERS:
         logging.getLogger(noisy).setLevel(logging.WARNING)
@@ -86,11 +90,7 @@ def setup_logging() -> Path:
 
     sys.excepthook = _excepthook
 
-    try:
-        from PyQt6.QtCore import qInstallMessageHandler
-        qInstallMessageHandler(_qt_message_handler)
-    except Exception:
-        pass
+
 
     _log_environment(logging.getLogger(__name__))
     return LOG_FILE

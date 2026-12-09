@@ -22,6 +22,30 @@ def app_dir() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def user_data_dir() -> Path:
+    """Return directory for user data, settings and caches."""
+    override = os.getenv("DOCFORGE_DATA")
+    if override:
+        p = Path(override)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    app_data = os.getenv("APPDATA")
+    if app_data:
+        p = Path(app_data) / "DocForge"
+    else:
+        p = Path.home() / ".docforge"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def component_dir(name: str) -> Path:
+    """Private component roots; existing contents do not establish ownership."""
+    if name not in {"pandoc", "chromium", "ffmpeg", "miktex"}:
+        raise ValueError(f"Unknown component: {name!r}")
+    return user_data_dir() / "components" / name
+
+
 def get_resource_path(relative_name: str) -> Path:
     """Find a resource file (icon, etc.) across source & frozen modes."""
     if hasattr(sys, "_MEIPASS"):
@@ -43,16 +67,37 @@ def get_resource_path(relative_name: str) -> Path:
 
 
 def find_bundled_pandoc() -> Path | None:
-    """Find bundled pandoc binary and configure PYPANDOC_PANDOC if found."""
+    """Resolve one copy: explicit override, bundle, private root, then system."""
     env_p = os.environ.get("PYPANDOC_PANDOC")
-    if env_p and Path(env_p).is_file():
+    if env_p:
         return Path(env_p)
 
+    pandoc_bin = "pandoc.exe" if sys.platform == "win32" else "pandoc"
     base = app_dir()
-    for candidate in (base / "bin" / "pandoc.exe", base / "pandoc.exe"):
+    candidates = [
+        base / "bin" / pandoc_bin,
+        base / pandoc_bin,
+    ]
+    if hasattr(sys, "_MEIPASS"):
+        candidates.insert(0, Path(sys._MEIPASS) / "bin" / pandoc_bin)
+    for candidate in candidates:
         if candidate.is_file():
-            os.environ["PYPANDOC_PANDOC"] = str(candidate)
             return candidate
+    candidates = [component_dir("pandoc") / pandoc_bin]
+    if sys.platform == "win32":
+        local_app_data = os.getenv("LOCALAPPDATA", "")
+        if local_app_data:
+            candidates.append(Path(local_app_data) / "Pandoc" / "pandoc.exe")
+        for variable, default in (("ProgramFiles", r"C:\Program Files"),
+                                  ("ProgramFiles(x86)", r"C:\Program Files (x86)")):
+            candidates.append(Path(os.getenv(variable, default)) / "Pandoc" / "pandoc.exe")
+
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:
+            continue
 
     system_pandoc = shutil.which("pandoc")
     if system_pandoc:
@@ -64,11 +109,13 @@ def find_bundled_pandoc() -> Path | None:
 def init_runtime_environment() -> None:
     """Early initialization of runtime paths and environment."""
     find_bundled_pandoc()
-    # Ensure Playwright finds browser binaries in frozen/standalone builds
-    if "PLAYWRIGHT_BROWSERS_PATH" not in os.environ:
-        local_app_data = os.getenv("LOCALAPPDATA", "")
-        if local_app_data:
-            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(Path(local_app_data) / "ms-playwright")
+    # Playwright retains its default shared cache; our resolver prefers a private
+    # compatible revision without changing another project's browser environment.
+
+
+def path_key(path: str | Path) -> str:
+    """Canonical spelling for reservations, including Windows case and junctions."""
+    return os.path.normcase(str(Path(path).resolve()))
 
 
 def unique_path(path: str | Path, taken: set[str] | None = None) -> Path:
@@ -78,10 +125,10 @@ def unique_path(path: str | Path, taken: set[str] | None = None) -> Path:
     `taken` additionally excludes names already reserved elsewhere — a batch
     run uses it so two jobs can't claim the same free name.
     """
-    reserved = taken or set()
+    reserved = {path_key(p) for p in taken or ()}
 
     def free(p: Path) -> bool:
-        return not p.exists() and str(p) not in reserved
+        return not os.path.lexists(p) and path_key(p) not in reserved
 
     p = Path(path)
     if free(p):
@@ -106,4 +153,4 @@ def same_file(a: str | Path, b: str | Path) -> bool:
             return pa.samefile(pb)
     except OSError:
         pass
-    return os.path.normcase(os.path.abspath(pa)) == os.path.normcase(os.path.abspath(pb))
+    return path_key(pa) == path_key(pb)

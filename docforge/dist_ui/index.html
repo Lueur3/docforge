@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DocForge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app-container">
+    <!-- Top Bar -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="m9 15 2 2 4-4"/>
+          </svg>
+        </div>
+        <span class="brand-title">DocForge</span>
+        <span class="brand-version" id="appVersion">v2.0.0</span>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="nav-tabs" id="navTabs">
+        <button class="nav-tab active" data-tab="markitdown">MarkItDown</button>
+        <button class="nav-tab" data-tab="pandoc">Pandoc</button>
+        <button class="nav-tab" data-tab="images" data-i18n="Images">Изображения</button>
+      </nav>
+
+      <!-- Action Buttons & Language & Theme -->
+      <div class="header-actions">
+        <button class="btn btn-subtle" id="btnTheme" title="Сменить тему оформления" data-tooltip="Switch to light theme">
+          <span class="theme-icon-sun" id="themeIconSun">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </span>
+          <span class="theme-icon-moon hidden" id="themeIconMoon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </span>
+        </button>
+
+        <button class="btn btn-subtle" id="btnComponents" data-tooltip="Install or check components">
+          <span class="status-indicator" id="componentsIndicator"></span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
+          <span data-i18n="Components">Компоненты</span>
+        </button>
+
+        <button class="btn btn-subtle" id="btnIntegration" data-tooltip="Context menu entry in Explorer and &quot;Send to&quot;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 9h6M15 15h6"/></svg>
+          <span data-i18n="Integration">Интеграция</span>
+        </button>
+
+        <div class="lang-selector">
+          <button class="lang-btn" id="langBtn" title="Язык интерфейса" data-tooltip="Interface language">RU</button>
+          <div class="dropdown-menu" id="langMenu">
+            <button class="dropdown-item" data-lang="ru">Русский</button>
+            <button class="dropdown-item" data-lang="en">English</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- TAB 1: MARKITDOWN -->
+      <section class="tab-pane active" id="pane-markitdown">
+        <div class="pane-header">
+          <p class="pane-description" data-i18n="Convert any supported file to Markdown with Microsoft MarkItDown.">
+            Конвертация любого поддерживаемого файла в Markdown с помощью Microsoft MarkItDown.
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" data-i18n="Input files:">Входные файлы:</label>
+          <div class="input-row">
+            <input type="text" class="input-text" id="midInputs" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
+            <button class="btn btn-secondary" id="midBrowseFiles" data-i18n="Browse">Обзор</button>
+            <button class="btn btn-secondary" id="midBrowseFolder" data-i18n="Folder">Папка</button>
+            <div class="dropdown-container">
+              <button class="btn btn-icon" id="midRecentBtn" title="Недавние файлы" data-tooltip="Recent files">▾</button>
+              <div class="dropdown-menu" id="midRecentMenu"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" id="midOutputLabel" data-i18n="Output file (.md):">Выходной файл (.md):</label>
+          <div class="input-row">
+            <input type="text" class="input-text" id="midOutput" placeholder="Куда сохранить результат..." data-i18n-placeholder="Where to save the result...">
+            <button class="btn btn-secondary" id="midBrowseOutput" data-i18n="Browse">Обзор</button>
+          </div>
+        </div>
+
+        <div class="form-options">
+          <label class="checkbox-label">
+            <input type="checkbox" id="midExtractImages" checked>
+            <span class="custom-checkbox"></span>
+            <span data-i18n="Extract images into a folder next to the file">Извлекать изображения в отдельную папку рядом с файлом</span>
+          </label>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary btn-action" id="midConvertBtn" data-i18n="Convert">Конвертировать</button>
+        </div>
+      </section>
+
+      <!-- TAB 2: PANDOC -->
+      <section class="tab-pane" id="pane-pandoc">
+        <div class="pane-header">
+          <p class="pane-description" data-i18n="Two-way conversion of document formats via Pandoc.">
+            Полноценная двунаправленная конвертация форматов документов через Pandoc.
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" data-i18n="Input files:">Входные файлы:</label>
+          <div class="input-row">
+            <input type="text" class="input-text" id="panInputs" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
+            <button class="btn btn-secondary" id="panBrowseFiles" data-i18n="Browse">Обзор</button>
+            <button class="btn btn-secondary" id="panBrowseFolder" data-i18n="Folder">Папка</button>
+            <div class="dropdown-container">
+              <button class="btn btn-icon" id="panRecentBtn" title="Недавние файлы" data-tooltip="Recent files">▾</button>
+              <div class="dropdown-menu" id="panRecentMenu"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row-grid">
+          <div class="form-group">
+            <label class="form-label" data-i18n="Output format:">Выходной формат:</label>
+            <select class="input-select" id="panFormatSelect"></select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" id="panOutputLabel" data-i18n="Output file:">Выходной файл:</label>
+            <div class="input-row">
+              <input type="text" class="input-text" id="panOutput" placeholder="Куда сохранить результат..." data-i18n-placeholder="Where to save the result...">
+              <button class="btn btn-secondary" id="panBrowseOutput" data-i18n="Browse">Обзор</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Settings Panel -->
+        <div class="collapsible-card" id="panSettingsCard">
+          <button class="collapsible-header" id="panSettingsToggle">
+            <span class="collapsible-title">
+              <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              <span data-i18n="Settings">Настройки</span>
+            </span>
+            <span class="collapsible-badge" id="panActivePresetName"></span>
+          </button>
+
+          <div class="collapsible-body" id="panSettingsBody">
+            <!-- Presets Bar -->
+            <div class="presets-row">
+              <div class="preset-select-wrap">
+                <label class="form-sublabel" data-i18n="Presets:">Пресеты:</label>
+                <select class="input-select select-sm" id="panPresetSelect"></select>
+              </div>
+              <div class="preset-actions">
+                <button class="btn btn-secondary btn-sm" id="panSavePresetBtn" data-i18n="Save">Сохранить</button>
+                <button class="btn btn-secondary btn-sm" id="panDeletePresetBtn" data-i18n="Delete">Удалить</button>
+              </div>
+            </div>
+
+            <!-- Generic Pandoc Options -->
+            <div class="options-grid">
+              <label class="checkbox-label">
+                <input type="checkbox" id="panToc">
+                <span class="custom-checkbox"></span>
+                <span data-i18n="Table of contents (--toc)">Оглавление (--toc)</span>
+              </label>
+
+              <label class="checkbox-label">
+                <input type="checkbox" id="panNumberSections">
+                <span class="custom-checkbox"></span>
+                <span data-i18n="Number sections (--number-sections)">Нумерация разделов (--number-sections)</span>
+              </label>
+
+              <div class="option-field">
+                <label class="form-sublabel" data-i18n="Code highlight style:">Подсветка кода:</label>
+                <select class="input-select select-sm" id="panHighlightSelect"></select>
+              </div>
+            </div>
+
+            <!-- PDF Specific Options -->
+            <div class="pdf-options-box" id="panPdfOptions">
+              <div class="option-field">
+                <label class="form-sublabel" data-i18n="PDF engine:">PDF-движок:</label>
+                <select class="input-select select-sm" id="panEngineSelect">
+                  <option value="chromium">Chromium</option>
+                  <option value="latex">LaTeX</option>
+                </select>
+              </div>
+              <div class="option-field">
+                <label class="form-sublabel" data-i18n="Margins:">Поля страницы:</label>
+                <input type="text" class="input-text input-sm" id="panMargin" value="2cm" placeholder="2cm">
+              </div>
+            </div>
+            <p class="form-sublabel" id="panOptionsNote"></p>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary btn-action" id="panConvertBtn" data-i18n="Convert">Конвертировать</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: IMAGES -->
+      <section class="tab-pane" id="pane-images">
+        <div class="pane-header">
+          <p class="pane-description" data-i18n="Extracting images from files (docx, pptx, pdf, epub and others)">
+            Извлечение изображений из файлов (docx, pptx, pdf, epub и др.)
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" data-i18n="Input files:">Входные файлы:</label>
+          <div class="input-row">
+            <input type="text" class="input-text" id="imgInputs" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
+            <button class="btn btn-secondary" id="imgBrowseFiles" data-i18n="Browse">Обзор</button>
+            <button class="btn btn-secondary" id="imgBrowseFolder" data-i18n="Folder">Папка</button>
+            <div class="dropdown-container">
+              <button class="btn btn-icon" id="imgRecentBtn" title="Недавние файлы" data-tooltip="Recent files">▾</button>
+              <div class="dropdown-menu" id="imgRecentMenu"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" id="imgDestLabel" data-i18n="Image folder:">Папка для изображений:</label>
+          <div class="input-row">
+            <input type="text" class="input-text" id="imgDest" placeholder="Куда сохранить изображения..." data-i18n-placeholder="Where to save the images...">
+            <button class="btn btn-secondary" id="imgBrowseDest" data-i18n="Browse">Обзор</button>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary btn-action" id="imgExtractBtn" data-i18n="Extract images">Извлечь изображения</button>
+        </div>
+      </section>
+
+      <!-- Status & Progress Console Section -->
+      <section class="status-card" id="statusCard">
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progressBar"></div>
+          </div>
+          <span class="progress-text" id="progressCount"></span>
+        </div>
+
+        <div class="status-message-row">
+          <div class="status-msg" id="statusMessage">
+            <span class="status-dot"></span>
+            <span class="status-text" id="statusText" data-i18n="Ready">Готов к работе</span>
+          </div>
+          <div class="status-actions">
+            <button class="btn btn-link btn-sm" id="btnToggleLog"><span id="btnToggleLogText" data-i18n="Details">Подробнее</span> <span id="btnToggleLogArrow">▾</span></button>
+            <button class="btn btn-success btn-sm hidden" id="btnOpenResult">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              <span id="btnOpenResultText" data-i18n="Open">Открыть</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Details Terminal / Log -->
+        <div class="log-console-wrap hidden" id="logConsoleWrap">
+          <div class="log-console" id="logConsole"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Status Bar -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <button class="footer-link" id="btnOpenLogFolder">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span data-i18n="Log: ">Лог: </span><span id="logFileName">docforge.log</span>
+        </button>
+      </div>
+      <div class="footer-right">
+        <span class="shortcut-hint">Ctrl+O — <span data-i18n="Browse">Обзор</span></span>
+        <span class="shortcut-hint">Ctrl+Enter — <span data-i18n="Convert">Конвертация</span></span>
+      </div>
+    </footer>
+
+    <!-- Full Window Drag-and-Drop Overlay -->
+    <div class="drop-overlay hidden" id="dropOverlay">
+      <div class="drop-box">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="drop-title" data-i18n="Drop files here">Перетащите файлы сюда</span>
+        <span class="drop-sub" data-i18n="Supported formats will be routed automatically">Поддерживаемые форматы определятся автоматически</span>
+      </div>
+    </div>
+
+    <!-- MODAL: CONFLICT RESOLUTION -->
+    <dialog class="modal-dialog" id="modalConflict">
+      <div class="modal-card">
+        <div class="modal-header">
+          <svg class="modal-icon warning" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <h3 class="modal-title" data-i18n="Path conflict">Совпадение путей</h3>
+        </div>
+        <div class="modal-body">
+          <p id="conflictMessageText">Файл уже существует. Сохранить рядом или перезаписать?</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="btnConflictCancel" data-i18n="Cancel">Отмена</button>
+          <button class="btn btn-secondary" id="btnConflictOverwrite" data-i18n="Overwrite">Перезаписать</button>
+          <button class="btn btn-primary" id="btnConflictRename" data-i18n="Save alongside">Сохранить рядом</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- MODAL: COMPONENTS SETUP -->
+    <dialog class="modal-dialog" id="modalComponents">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h3 class="modal-title" data-i18n="DocForge — components">DocForge — компоненты</h3>
+          <button class="btn-close" id="btnCloseComponents">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc" data-i18n="Component checks run local operations. Existing tools and shared browser caches remain external to DocForge.">
+            Проверяются локальные операции. Существующие инструменты и общие кеши браузеров не принадлежат DocForge.
+          </p>
+          <p class="modal-desc" id="componentsCheckStatus" role="status" aria-live="polite"></p>
+
+          <div class="component-list">
+            <div class="component-item">
+              <div class="component-info">
+                <span class="component-title" data-i18n="MarkItDown + Pandoc + PyMuPDF — conversion core">MarkItDown + Pandoc + PyMuPDF — ядро конвертации</span>
+                <div class="component-meta" id="componentCoreDetails"></div>
+                <p class="component-meta" data-i18n="The conversion core is included with DocForge. If it is damaged, reinstall the application. For source runs, use the project environment.">Ядро входит в DocForge. При повреждении переустановите приложение. Для запуска из исходников используйте окружение проекта.</p>
+              </div>
+              <span class="badge" id="badgeCore">Проверка...</span>
+            </div>
+
+            <div class="component-item">
+              <div class="component-info">
+                <span class="component-title" data-i18n="ffmpeg — audio and video in the MarkItDown tab">ffmpeg — аудио и видео в MarkItDown</span>
+                <div class="component-meta" id="componentFfmpegDetails"></div>
+                <p class="component-meta">GitHub: GyanD/codexffmpeg · FFmpeg 9.1 · GPLv3 · ~113 MB</p>
+                <button class="btn btn-secondary component-install" data-component="ffmpeg" data-i18n="Install ffmpeg">Установить ffmpeg</button>
+              </div>
+              <span class="badge" id="badgeFfmpeg">Проверка...</span>
+            </div>
+
+            <div class="component-item">
+              <div class="component-info">
+                <span class="component-title" data-i18n="MiKTeX — PDF output in the Pandoc tab (LaTeX engine)">MiKTeX — PDF в Pandoc (LaTeX-движок)</span>
+                <div class="component-meta" id="componentMiktexDetails"></div>
+                <p class="component-meta" data-i18n="miktex.org + CTAN — separate portable MiKTeX with LaTeX packages. Existing installations and automatic package settings are preserved. Download may exceed 500 MB.">miktex.org + CTAN — отдельный переносимый MiKTeX с пакетами LaTeX. Существующие установки и настройки автоустановки сохраняются. Загрузка может превышать 500 МБ.</p>
+                <button class="btn btn-secondary component-install" data-component="miktex" data-i18n="Install separate MiKTeX">Установить отдельный MiKTeX</button>
+              </div>
+              <span class="badge" id="badgeMiktex">Проверка...</span>
+            </div>
+
+            <div class="component-item">
+              <div class="component-info">
+                <span class="component-title" data-i18n="Chromium — HTML/CSS styling for PDF output">Chromium — PDF вёрстка веб-страницей</span>
+                <div class="component-meta" id="componentChromiumDetails"></div>
+                <p class="component-meta" data-i18n="cdn.playwright.dev — the browser version required by the bundled Playwright. Only the DocForge folder is used.">cdn.playwright.dev — версия браузера для встроенного Playwright. Используется только папка DocForge.</p>
+                <button class="btn btn-secondary component-install" data-component="chromium" data-i18n="Install Chromium">Установить Chromium</button>
+              </div>
+              <span class="badge" id="badgeChromium">Проверка...</span>
+            </div>
+          </div>
+
+          <div class="setup-progress-box hidden" id="setupProgressBox">
+            <div class="progress-bar-bg" id="setupProgressBar"><div class="progress-bar-fill indeterminate"></div></div>
+            <p class="setup-status-msg" id="setupStatusText" role="status" aria-live="polite"></p>
+            <p class="component-error" id="setupErrorText" role="alert"></p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="btnCheckComponents" data-i18n="Check again">Проверить снова</button>
+          <button class="btn btn-secondary" id="btnDismissComponents" data-i18n="Close">Закрыть</button>
+          <button class="btn btn-secondary hidden" id="btnCancelInstall" data-i18n="Cancel installation">Отменить установку</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- MODAL: WINDOWS INTEGRATION -->
+    <dialog class="modal-dialog" id="modalIntegration">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" data-i18n="DocForge — Windows integration">Интеграция с Windows</h3>
+          <button class="btn-close" id="btnCloseIntegration">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc" data-i18n="Optional Explorer shortcuts. Entries are created for the current user only (HKCU), no administrator rights needed — untick to remove them.">
+            Необязательные ярлыки Проводника (HKCU). Права администратора не требуются.
+          </p>
+
+          <p class="modal-desc" data-i18n="Prepare for removal removes this copy's Explorer shortcuts. Component and data cleanup is separate."></p>
+          <div class="integration-options">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chkContextMenu">
+              <span class="custom-checkbox"></span>
+              <span data-i18n="Entry in the context menu">Пункт в контекстном меню Проводника</span>
+            </label>
+            <p class="field-hint" data-i18n="Right-click a file → the entry opens DocForge with it.">
+              Правый клик по файлу открывает его в DocForge.
+            </p>
+
+            <label class="checkbox-label">
+              <input type="checkbox" id="chkSendTo">
+              <span class="custom-checkbox"></span>
+              <span data-i18n="DocForge shortcut in the SendTo menu">Ярлык DocForge в меню «Отправить»</span>
+            </label>
+            <p class="field-hint" data-i18n="Right-click → Send to → DocForge. Handier for several files at once: they open in one window as a single list.">
+              Правый клик → Отправить → DocForge. Удобно для нескольких файлов сразу.
+            </p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="btnPrepareRemoval" data-i18n="Prepare for removal">Подготовить к удалению</button>
+          <button class="btn btn-secondary" id="btnDismissIntegration" data-i18n="Cancel">Отмена</button>
+          <button class="btn btn-primary" id="btnApplyIntegration" data-i18n="Apply">Применить</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- MODAL: SAVE PRESET -->
+    <dialog class="modal-dialog" id="modalSavePreset">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" data-i18n="Save preset">Сохранение пресета</h3>
+          <button class="btn-close" id="btnCloseSavePreset">&times;</button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label" data-i18n="Preset name:">Название пресета:</label>
+          <input type="text" class="input-text" id="presetNameInput" placeholder="Мой пресет" data-i18n-placeholder="My preset">
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="btnDismissSavePreset" data-i18n="Cancel">Отмена</button>
+          <button class="btn btn-primary" id="btnConfirmSavePreset" data-i18n="Save">Сохранить</button>
+        </div>
+      </div>
+    </dialog>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

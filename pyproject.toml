@@ -4,20 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "docforge"
-version = "1.0.1"
+version = "2.0.0"
 description = "Графическая обёртка над MarkItDown и Pandoc для конвертации документов"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.14"
 dependencies = [
-    "PyQt6",
+    "pywebview",
     "markitdown[all]",
     "pypandoc",
     "pymupdf",
+    "playwright",
 ]
 
 [project.optional-dependencies]
 ffmpeg = ["imageio-ffmpeg"]     # audio/video support in MarkItDown
-chromium = ["playwright"]        # PDF via Chromium (+ python -m playwright install chromium)
+chromium = []                    # compatibility extra; browser remains a separate download
+build = ["pyinstaller"]
 
 [project.scripts]
 docforge = "docforge.app:main"
@@ -26,10 +28,10 @@ docforge = "docforge.app:main"
 include = ["docforge*"]   # without this setuptools would also pick up tests/
 
 [tool.setuptools.package-data]
-docforge = ["resources/*.ico"]
+docforge = ["resources/*.ico", "dist_ui/*"]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py314"
 line-length = 100
 
 [tool.ruff.lint]

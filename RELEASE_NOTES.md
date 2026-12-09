@@ -1,3 +1,23 @@
+# DocForge v2.0.0
+
+DocForge 2.0 is a major architectural release introducing a modern desktop web interface built on Microsoft Edge WebView2, completely eliminating PyQt6 runtime dependencies while maintaining full local conversion capabilities.
+
+## What's New in v2.0.0
+
+- **Web-based Modern Desktop GUI**: Migrated from PyQt6 to a high-performance web interface powered by `pywebview` and native Microsoft Edge WebView2.
+- **Dual Themes (Dark & Light)**: Added full support for modern Fluent Dark and Fluent Light themes with high-contrast text, glassmorphic styling, and seamless one-click switching.
+- **Improved Contrast & Legibility**: Re-engineered modal dialogs and component views to enforce WCAG-compliant contrast ratios across all screen modes.
+- **Self-contained Playwright/Chromium Setup**: Fixed component installation in frozen builds by bundling the Playwright driver directly, enabling one-click Chromium downloading without external Python or Node.js requirements.
+- **Pure-Python Core**: Decoupled settings, background threading (`BatchRunner`), and single-instance guards from Qt, reducing executable overhead and memory footprint.
+- **Dynamic Language & Theme Switching**: Switching interface language (Russian/English) and color theme now applies instantly across the UI without application restarts.
+
+## Distribution
+
+- **Installer**: `DocForge-Setup-2.0.0.exe` (per-user Inno Setup installer).
+- **Portable**: `DocForge.exe` inside standalone onedir distribution.
+
+---
+
 # DocForge v1.0.1
 
 DocForge is a desktop graphical interface for Microsoft MarkItDown and Pandoc, providing document format conversion without command-line usage.

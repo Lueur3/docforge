@@ -20,14 +20,28 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.14"
           cache: "pip"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e .
-          pip install pyinstaller
+          pip install -e ".[build]"
+
+      - name: Prepare bundled Pandoc
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'pandoc-3.10.zip'
+          Invoke-WebRequest 'https://github.com/jgm/pandoc/releases/download/3.10/pandoc-3.10-windows-x86_64.zip' -OutFile $archive
+          $expected = 'bb808d00fd58762299d64582a9b4c3e4b106cd929e62c5f19bcdcb496f1e54ae'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'Pandoc archive checksum mismatch'
+          }
+          $target = Join-Path $env:RUNNER_TEMP 'docforge-pandoc'
+          Expand-Archive -LiteralPath $archive -DestinationPath $target
+          $pandoc = Join-Path $target 'pandoc-3.10/pandoc.exe'
+          if (-not (Test-Path -LiteralPath $pandoc -PathType Leaf)) { throw 'Pandoc binary missing' }
+          "DOCFORGE_PANDOC=$pandoc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress

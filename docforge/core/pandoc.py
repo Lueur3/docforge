@@ -2,8 +2,8 @@
 import contextlib
 import logging
 import os
-import shutil
 import subprocess
+import re
 import tempfile
 import urllib.parse
 from dataclasses import dataclass
@@ -50,20 +50,69 @@ FORMATS: list[tuple[str, str, str, bool]] = [
 _MEDIA_WRITERS = ("markdown", "rst", "latex")
 
 
+def supported_options(writer: str) -> dict[str, bool]:
+    return {
+        "toc": writer in {"markdown", "plain", "rtf", "html", "epub", "docx", "odt", "rst", "latex", "pdf"},
+        "number_sections": writer in {"html", "epub", "docx", "rst", "latex", "pdf"},
+        "highlight": writer in {"html", "epub", "docx", "latex", "pdf"},
+    }
+
+
 class PandocError(RuntimeError):
     """A conversion failed; the message is meant for the user."""
 
 
-@dataclass
+@dataclass(init=False)
 class PandocOptions:
     """Everything the Pandoc tab can configure for one run."""
-    writer: str
+    writer: str = "markdown"
     standalone: bool = False
     toc: bool = False
     number_sections: bool = False
     highlight: str = ""
     pdf_engine: str = "chromium"
     margin: str = ""
+
+    def __init__(
+        self,
+        writer: Optional[str] = None,
+        standalone: Optional[bool] = None,
+        toc: bool = False,
+        number_sections: bool = False,
+        highlight: str = "",
+        pdf_engine: Optional[str] = None,
+        margin: str = "",
+        *,
+        format: Optional[str] = None,
+        engine: Optional[str] = None,
+    ) -> None:
+        raw_fmt = writer or format or "markdown"
+        matched = next((f for f in FORMATS if f[2] == raw_fmt or f[1] == raw_fmt), None)
+        if matched:
+            self.writer = matched[1]
+            self.standalone = matched[3] if standalone is None else standalone
+        else:
+            self.writer = raw_fmt
+            self.standalone = False if standalone is None else standalone
+
+        self.toc = toc
+        self.number_sections = number_sections
+        self.highlight = highlight
+        self.pdf_engine = engine or pdf_engine or "chromium"
+        if self.pdf_engine == "xelatex":
+            self.pdf_engine = "latex"
+        self.margin = margin
+        if self.is_pdf:
+            if self.pdf_engine not in {"chromium", "latex"}:
+                raise ValueError(tr("Unknown PDF engine. Choose Chromium or LaTeX."))
+            if margin and not re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)(?:cm|mm|in)", margin):
+                raise ValueError(tr("Specify margins as a non-negative value with cm, mm or in."))
+        if highlight not in {value for _, value in HIGHLIGHT_STYLES}:
+            raise ValueError(tr("Unknown code highlight style."))
+
+    @property
+    def extract_media(self) -> bool:
+        return self.writer in _MEDIA_WRITERS
 
     @property
     def is_pdf(self) -> bool:
@@ -77,37 +126,12 @@ class PandocOptions:
 
 def get_pandoc_path() -> str:
     """Find usable pandoc executable path."""
-    env_p = os.environ.get("PYPANDOC_PANDOC")
-    if env_p and os.path.isfile(env_p):
-        return env_p
-
     from docforge.core.paths import find_bundled_pandoc
     bundled = find_bundled_pandoc()
-    if bundled and bundled.is_file():
+    if bundled:
         return str(bundled)
 
-    try:
-        import pypandoc
-        path = pypandoc.get_pandoc_path()
-        if path and os.path.isfile(path):
-            return path
-    except Exception:
-        pass
-
-    candidates = [
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Pandoc" / "pandoc.exe",
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Pandoc" / "pandoc.exe",
-        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Pandoc" / "pandoc.exe",
-    ]
-    for c in candidates:
-        if c.is_file():
-            return str(c)
-
-    sys_p = shutil.which("pandoc")
-    if sys_p:
-        return sys_p
-
-    raise OSError(tr("No pandoc was found: please install Pandoc from the Components dialog."))
+    raise PandocError(tr("Pandoc is missing. Reinstall DocForge, or restore Pandoc in the project environment when running from source."))
 
 
 def _run_pandoc(args: list[str],
@@ -181,16 +205,21 @@ def _convert_via_chromium(input_path: str, output_path: str, opts: PandocOptions
     try:
         if Path(input_path).suffix.lower() in (".html", ".htm"):
             html_path = input_path
+            say(tr("HTML is printed with its original layout; TOC, section numbering and code highlighting are not applied."))
         else:
             fd, tmp_html = tempfile.mkstemp(suffix=".html")
             os.close(fd)
+            html_opts = PandocOptions(writer="html", standalone=True, toc=opts.toc,
+                                     number_sections=opts.number_sections, highlight=opts.highlight)
+            extra, _ = _build_args(tmp_html, html_opts, say)
             _run_pandoc(
-                ["--to=html", input_path, f"--output={tmp_html}", "--standalone", "--embed-resources"],
+                ["--to=html", input_path, f"--output={tmp_html}",
+                 f"--resource-path={Path(input_path).resolve().parent}"] + extra,
                 on_proc=on_proc,
             )
             html_path = tmp_html
         say(tr("▶ PDF engine: {engine}").format(engine="Chromium"))
-        chromium.html_to_pdf(html_path, output_path, opts.margin)
+        chromium.html_to_pdf(html_path, output_path, opts.margin, prepared=tmp_html is not None)
     finally:
         if tmp_html and os.path.exists(tmp_html):
             with contextlib.suppress(OSError):
@@ -198,12 +227,12 @@ def _convert_via_chromium(input_path: str, output_path: str, opts: PandocOptions
 
 
 def _build_args(output_path: str, opts: PandocOptions,
-                say: Callable[[str], None]) -> tuple[list[str], Optional[str]]:
+                say: Callable[[str], None], *, pdf_engine_path: str | None = None) -> tuple[list[str], Optional[str]]:
     """Assemble pandoc arguments. Returns (extra_args, media_dir or None)."""
     extra = ["--standalone"] if opts.standalone else []
 
     if opts.is_pdf:
-        engine = latex.find_pdf_engine()
+        engine = pdf_engine_path or latex.find_pdf_engine()
         if engine is None:
             log.warning("Pandoc: PDF-движок не найден")
             raise PandocError(tr(
@@ -212,8 +241,12 @@ def _build_args(output_path: str, opts: PandocOptions,
             ))
         log.info("Pandoc: PDF-движок=%s", engine)
         say(tr("▶ PDF engine: {engine}").format(engine=engine))
-        latex.ensure_autoinstall(engine)
         extra.append(f"--pdf-engine={engine}")
+        if Path(engine).with_name("initexmf.exe").is_file():
+            # Keep existing MiKTeX configuration and require explicit package setup.
+            extra.append("--pdf-engine-opt=--disable-installer")
+        elif Path(engine).stem == "tectonic":
+            extra.append("--pdf-engine-opt=--only-cached")
         if latex.is_unicode_engine(engine):
             # a system font that covers Cyrillic
             extra += ["-V", "mainfont=Segoe UI"]
@@ -224,21 +257,24 @@ def _build_args(output_path: str, opts: PandocOptions,
         extra.append("--embed-resources")
 
     media_dir: Optional[str] = None
-    if opts.writer in _MEDIA_WRITERS:
+    if opts.extract_media:
         # images are extracted into a folder next to the output file
         media_dir = str(Path(output_path).with_suffix("")) + "_media"
         extra.append(f"--extract-media={media_dir}")
 
     # user-selected options
-    if opts.toc:
+    supported = supported_options(opts.writer)
+    if any(getattr(opts, key) and not enabled for key, enabled in supported.items()):
+        say(tr("Some document options are not supported by this output format and are ignored."))
+    if opts.toc and supported["toc"]:
         extra.append("--toc")
         if "--standalone" not in extra:
             extra.append("--standalone")  # a TOC needs a full document
-    if opts.number_sections:
+    if opts.number_sections and supported["number_sections"]:
         extra.append("--number-sections")
-    if opts.highlight == "--no-highlight":
+    if opts.highlight == "--no-highlight" and supported["highlight"]:
         extra.append("--no-highlight")
-    elif opts.highlight:
+    elif opts.highlight and supported["highlight"]:
         extra.append(f"--highlight-style={opts.highlight}")
 
     return extra, media_dir
@@ -277,16 +313,17 @@ def convert(input_path: str, output_path: str, opts: PandocOptions,
         # otherwise the images don't render in common viewers
         writer = "markdown-link_attributes-raw_html"
 
-    args = [f"--to={writer}", input_path, f"--output={output_path}"] + extra
+    args = [f"--to={writer}", input_path, f"--output={output_path}",
+            f"--resource-path={Path(input_path).resolve().parent}"] + extra
     log.debug("Pandoc: args=%s", args)
     try:
         _run_pandoc(args, on_proc=on_proc)
     except Exception as e:
         msg = str(e)
-        if opts.is_pdf and "package" in msg.lower():
+        if opts.is_pdf and ("package" in msg.lower() or re.search(r"\.(?:sty|cls)['`] not found", msg)):
             raise PandocError(msg + "\n" + tr(
-                "MiKTeX seems to be missing LaTeX packages: open MiKTeX Console → "
-                "Settings and enable 'Always install missing packages on-the-fly'"
+                "MiKTeX is missing required packages. Install them explicitly in MiKTeX Console, then retry. "
+                "DocForge does not change automatic installation settings."
             )) from e
         raise
 

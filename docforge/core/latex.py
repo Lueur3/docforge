@@ -5,6 +5,7 @@ import subprocess
 from typing import Optional
 
 from docforge.proc import NO_WINDOW
+from docforge.core.paths import component_dir
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,12 @@ _autoinstall_done = False
 
 def find_pdf_engine() -> Optional[str]:
     """Return the full path to a LaTeX engine, or None."""
+    root = component_dir("miktex")
+    for own in (root / "texmfs/install/miktex/bin/x64", root / "miktex/bin/x64"):
+        for name in _ENGINES:
+            candidate = own / (name + (".exe" if os.name == "nt" else ""))
+            if candidate.is_file():
+                return str(candidate)
     dirs = [d for d in _MIKTEX_DIRS if os.path.isdir(d)]
     for name in _ENGINES:
         path = shutil.which(name)

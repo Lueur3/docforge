@@ -1,9 +1,8 @@
-"""Windows shell integration: an Explorer context-menu verb and a SendTo shortcut.
-
-Everything lives under HKCU, so no administrator rights are required.
-"""
+"""Current-user shell integration; only exact launcher matches may be changed."""
+import json
 import logging
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,35 +12,22 @@ from docforge.i18n import tr
 from docforge.proc import NO_WINDOW
 
 log = logging.getLogger(__name__)
-
 VERB = "DocForge"
+SENDTO_NAME = "DocForge.lnk"
+_ASSOCIATIONS = r"Software\Classes\SystemFileAssociations"
+_SHELL_KEY = _ASSOCIATIONS + r"\{ext}\shell\{verb}"
 
 
 def verb_label() -> str:
-    """Menu caption shown by Explorer (in the current UI language)."""
     return tr("Convert with DocForge")
 
 
-SENDTO_NAME = "DocForge.lnk"
-
-# Where the verb is registered for one extension
-_SHELL_KEY = r"Software\Classes\SystemFileAssociations\{ext}\shell\{verb}"
-
-
-def _repo_root() -> Path:
-    """Repository root — the folder holding main.py."""
-    return app_dir()
-
-
 def launcher() -> tuple[str, Path]:
-    """Return (executable/pythonw path, script/exe path)."""
     if is_frozen():
         return sys.executable, Path(sys.executable)
     exe = Path(sys.executable)
     windowless = exe.with_name("pythonw.exe")
-    if not windowless.is_file():
-        windowless = exe
-    return str(windowless), _repo_root() / "main.py"
+    return str(windowless if windowless.is_file() else exe), app_dir() / "main.py"
 
 
 def icon_path() -> Path:
@@ -49,125 +35,150 @@ def icon_path() -> Path:
 
 
 def _command() -> str:
-    if is_frozen():
-        return f'"{sys.executable}" "%1"'
     exe, script = launcher()
-    return f'"{exe}" "{script}" "%1"'
+    return f'"{exe}" "%1"' if is_frozen() else f'"{exe}" "{script}" "%1"'
 
 
-# --------------------------------------------------------------- context menu
+def _key(ext: str) -> str:
+    if not re.fullmatch(r"\.[a-zA-Z0-9_-]+", ext):
+        raise ValueError(f"Invalid extension: {ext!r}")
+    return _SHELL_KEY.format(ext=ext, verb=VERB)
+
+
+def context_menu_state(ext: str) -> str:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _key(ext)):
+            pass
+    except FileNotFoundError:
+        return "absent"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _key(ext) + r"\command") as key:
+            command, kind = winreg.QueryValueEx(key, "")
+        return "owned" if kind == winreg.REG_SZ and command == _command() else "foreign"
+    except FileNotFoundError:
+        return "foreign"
+
 
 def context_menu_installed(ext: str) -> bool:
+    return sys.platform == "win32" and context_menu_state(ext) == "owned"
+
+
+def registered_extensions() -> list[str]:
+    """Include obsolete extensions; never remove their association containers."""
     import winreg
-    key = _SHELL_KEY.format(ext=ext, verb=VERB)
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key):
-            return True
-    except OSError:
-        return False
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _ASSOCIATIONS) as key:
+            return [winreg.EnumKey(key, i) for i in range(winreg.QueryInfoKey(key)[0])
+                    if re.fullmatch(r"\.[a-zA-Z0-9_-]+", winreg.EnumKey(key, i))]
+    except FileNotFoundError:
+        return []
 
 
 def install_context_menu(exts: list[str]) -> None:
-    """Register the verb for the given extensions (".docx" style)."""
+    if sys.platform != "win32":
+        return
     import winreg
-    command = _command()
-    icon = str(icon_path())
     for ext in exts:
-        key = _SHELL_KEY.format(ext=ext, verb=VERB)
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
-            winreg.SetValueEx(k, None, 0, winreg.REG_SZ, verb_label())
-            if os.path.isfile(icon):
-                winreg.SetValueEx(k, "Icon", 0, winreg.REG_SZ, icon)
-            # ask Explorer to invoke us once with the whole selection
-            winreg.SetValueEx(k, "MultiSelectModel", 0, winreg.REG_SZ, "Player")
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key + r"\command") as k:
-            winreg.SetValueEx(k, None, 0, winreg.REG_SZ, command)
-    log.info("Контекстное меню: зарегистрировано для %d расширений", len(exts))
+        if context_menu_state(ext) == "foreign":
+            raise FileExistsError(f"Context menu for {ext} belongs to another copy or has an unknown command")
+    for ext in exts:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _key(ext)) as key:
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, verb_label())
+            winreg.SetValueEx(key, "Icon", 0, winreg.REG_SZ, str(icon_path()))
+            winreg.SetValueEx(key, "MultiSelectModel", 0, winreg.REG_SZ, "Player")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _key(ext) + r"\command") as key:
+            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, _command())
+        if not context_menu_installed(ext):
+            raise OSError(f"Failed to verify context menu: {ext}")
 
 
 def update_context_menu_label(exts: list[str]) -> None:
-    """Update the context menu verb label for installed extensions to current language."""
+    if sys.platform != "win32":
+        return
     import winreg
-    label = verb_label()
-    updated = 0
     for ext in exts:
-        key = _SHELL_KEY.format(ext=ext, verb=VERB)
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as k:
-                winreg.SetValueEx(k, None, 0, winreg.REG_SZ, label)
-                updated += 1
-        except OSError:
-            pass
-    if updated:
-        log.info("Контекстное меню: обновлена надпись на «%s» для %d расширений", label, updated)
+        if context_menu_installed(ext):
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _key(ext), 0, winreg.KEY_SET_VALUE) as key:
+                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, verb_label())
 
 
 def uninstall_context_menu(exts: list[str]) -> None:
+    if sys.platform != "win32":
+        return
     import winreg
-    removed = 0
-    for ext in exts:
-        key = _SHELL_KEY.format(ext=ext, verb=VERB)
-        for sub in (key + r"\command", key):
-            try:
-                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
-            except OSError:
-                pass
-        if not context_menu_installed(ext):
-            removed += 1
-    log.info("Контекстное меню: удалено для %d расширений", removed)
+    for ext in sorted(set(exts) | set(registered_extensions())):
+        if context_menu_installed(ext):
+            # DeleteKey refuses unexpected subtrees rather than recursively deleting them.
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _key(ext) + r"\command")
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _key(ext))
+            if context_menu_state(ext) != "absent":
+                raise OSError(f"Failed to remove context menu: {ext}")
 
-
-# -------------------------------------------------------------------- SendTo
 
 def sendto_dir() -> Path:
-    return Path(os.getenv("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "SendTo"
+    # The shell known folder honors profile redirection, unlike APPDATA concatenation.
+    return Path(_powershell("[Environment]::GetFolderPath('SendTo')").strip())
 
 
 def sendto_shortcut() -> Path:
     return sendto_dir() / SENDTO_NAME
 
 
+def _quote(value: str | Path) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _powershell(script: str) -> str:
+    exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    return subprocess.check_output(
+        [str(exe), "-NoProfile", "-NonInteractive", "-Command",
+         "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
+        encoding="utf-8-sig", creationflags=NO_WINDOW, timeout=30,
+    )
+
+
+def sendto_state() -> str:
+    lnk = sendto_shortcut()
+    if not lnk.exists():
+        return "absent"
+    if lnk.is_symlink() or lnk.is_junction():
+        return "foreign"
+    data = json.loads(_powershell(
+        f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({_quote(lnk)}); "
+        "@{target=$s.TargetPath; arguments=$s.Arguments} | ConvertTo-Json -Compress"))
+    exe, script = launcher()
+    args = "" if is_frozen() else f'"{script}"'
+    owned = os.path.normcase(data["target"]) == os.path.normcase(exe) and data["arguments"] == args
+    return "owned" if owned else "foreign"
+
+
 def sendto_installed() -> bool:
-    return sendto_shortcut().is_file()
+    return sys.platform == "win32" and sendto_state() == "owned"
 
 
 def install_sendto() -> None:
-    """Create the SendTo shortcut via WScript.Shell (PowerShell, no extra deps)."""
+    if sys.platform != "win32":
+        return
+    if sendto_state() == "foreign":
+        raise FileExistsError("SendTo shortcut belongs to another copy or has an unknown target")
     exe, script = launcher()
     lnk = sendto_shortcut()
     lnk.parent.mkdir(parents=True, exist_ok=True)
-    if is_frozen():
-        target = exe
-        arguments = ""
-        work_dir = Path(exe).parent
-        icon_loc = str(icon_path()) if icon_path().is_file() else f"{exe},0"
-    else:
-        target = exe
-        arguments = f'\"{script}\"'
-        work_dir = script.parent
-        icon_loc = str(icon_path())
-
-    ps = (
-        "$w = New-Object -ComObject WScript.Shell; "
-        f"$s = $w.CreateShortcut('{lnk}'); "
-        f"$s.TargetPath = '{target}'; "
-        f"$s.Arguments = '{arguments}'; "
-        f"$s.WorkingDirectory = '{work_dir}'; "
-        f"$s.IconLocation = '{icon_loc}'; "
-        "$s.Description = 'DocForge'; "
-        "$s.Save()"
-    )
-    subprocess.check_call(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
-    )
-    log.info("SendTo: создан ярлык %s", lnk)
+    args = "" if is_frozen() else f'"{script}"'
+    _powershell(
+        f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({_quote(lnk)}); "
+        f"$s.TargetPath={_quote(exe)}; $s.Arguments={_quote(args)}; "
+        f"$s.WorkingDirectory={_quote(script.parent)}; $s.IconLocation={_quote(icon_path())}; "
+        "$s.Description='DocForge'; $s.Save()")
+    if not sendto_installed():
+        raise OSError("Failed to verify SendTo shortcut")
 
 
 def uninstall_sendto() -> None:
-    lnk = sendto_shortcut()
-    try:
-        lnk.unlink()
-        log.info("SendTo: ярлык удалён")
-    except FileNotFoundError:
-        pass
+    if sys.platform != "win32":
+        return
+    if sendto_state() == "owned":
+        sendto_shortcut().unlink()
+        if sendto_state() != "absent":
+            raise OSError("Failed to remove SendTo shortcut")
