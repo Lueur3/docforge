@@ -145,7 +145,8 @@ PyMuPDF, из остальных форматов — через MarkItDown.
 
 ### 1. Готовые сборки (рекомендуется)
 
-Скачайте `DocForge-Setup-2.0.0.exe` (или портативный архив `DocForge-Portable-2.0.0.zip`) со страницы [Releases](https://github.com/Lueur3/docforge/releases). Установщик автоматически добавит ярлыки в меню «Пуск», на рабочий стол и в меню «Отправить».
+Доступные сборки перечислены в [Releases](https://github.com/Lueur3/docforge/releases).
+Установщик создаёт ярлык в меню «Пуск». Ярлыки на рабочем столе и в меню «Отправить» можно выбрать при установке.
 
 ### 2. Запуск из исходного кода (для разработки)
 
@@ -254,30 +255,22 @@ PDF выглядит как веб-страница — вся ширина, с�
 
 ## Сборка в .exe и установщик
 
-Для создания автономного приложения без необходимости запускать Python вручную:
+Используйте чистое окружение Python 3.14.10 x64 на Windows. Из архива Pandoc 3.10 x64
+положите `pandoc.exe` и файлы лицензии в `bin` или укажите полный путь к `pandoc.exe`
+в переменной `DOCFORGE_PANDOC`. Контрольная сумма архива приведена в
+[сценарии сборки](.github/workflows/release.yml).
 
-### 1. Быстрая сборка (PyInstaller `--onedir`)
-
-```bash
+```powershell
+python -m pip install -r requirements-build.txt
+python -m pip install --no-build-isolation -e ".[build]" -c requirements-build.txt
 python build_exe.py
 ```
 
-- Собирает проект в директорию `dist\DocForge\` (без накладных расходов на распаковку в `%TEMP%`, запуск за ~200–350 мс).
-- Исполняемый файл: `dist\DocForge\DocForge.exe`.
-- Если на компьютере установлен **Inno Setup 6**, скрипт автоматически соберет инсталлятор `dist\DocForge-Setup-2.0.0.exe`.
-
-### 2. Сборка установщика Inno Setup вручную
-
-Откройте `installer.iss` в Inno Setup Compiler и нажмите **Compile** (или выполните `iscc installer.iss`).
-
-### 3. Компиляция в машинный код (Nuitka)
-
-Для максимальной скорости и компиляции Python в машинный C-код:
-
-```bash
-pip install nuitka
-python build_nuitka.py
-```
+PyInstaller создаёт `dist/DocForge/DocForge.exe`. Для переноса нужна вся папка
+`dist/DocForge`. Если установлен Inno Setup 6, скрипт также создаёт
+`dist/DocForge-Setup-<версия>.exe`. Ключ `--require-installer` делает этот шаг
+обязательным. Версия задаётся в `docforge/__init__.py`. После её изменения
+пересоберите EXE, из которого `installer.iss` читает версию.
 
 ---
 
@@ -286,7 +279,6 @@ python build_nuitka.py
 ```
 main.py                    точка входа (запуск: python main.py)
 build_exe.py               сборка standalone .exe (PyInstaller onedir + Inno Setup)
-build_nuitka.py            компиляция проекта через Nuitka
 docforge.spec              спецификация сборки PyInstaller
 installer.iss              скрипт инсталлятора Inno Setup
 pyproject.toml             метаданные пакета, зависимости, конфиг ruff

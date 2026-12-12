@@ -14,9 +14,6 @@ sys.stdout.reconfigure(encoding="utf-8")
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
-from docforge.core.paths import init_runtime_environment
-init_runtime_environment()
-
 PASS, FAIL, SKIP = "[OK]  ", "[FAIL]", "[SKIP]"
 results: list[tuple[str, str]] = []
 

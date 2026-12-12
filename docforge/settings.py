@@ -21,25 +21,58 @@ def _settings_file() -> Path:
     return user_data_dir() / "settings.json"
 
 
+# QSettings stored groups as registry subkeys and the style as a combo-box index.
+# Keep the old order independent of the current UI.
+_QT_STYLES = ("", "pygments", "tango", "kate", "monochrome", "breezedark",
+              "espresso", "zenburn", "haddock", "--no-highlight")
+_QT_KEYS = {
+    "ui": ("language",),
+    "paths": ("last_dir",),
+    "recent": ("markitdown", "pandoc", "images"),
+    "markitdown": ("extract_images",),
+    "pandoc": ("format", "toc", "numsec", "highlight", "engine", "margin", "presets"),
+}
+
+
 def _migrate_from_registry(data: dict[str, Any]) -> None:
-    """One-time migration of existing settings from HKCU registry if available."""
-    if sys.platform != "win32":
+    """Import missing Qt preferences once, without modifying an older installation."""
+    import winreg
+
+    # Keep only an empty receipt after explicit data removal, so that reinstalling
+    # cannot bring back the deleted history and presets from the Qt registry.
+    receipt = user_data_dir() / ".qt-imported"
+    if receipt.exists():
         return
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\DocForge\DocForge") as key:
-            idx = 0
-            while True:
-                try:
-                    name, val, _type = winreg.EnumValue(key, idx)
-                    if name not in data:
-                        data[name] = val
-                    idx += 1
-                except OSError:
-                    break
-        log.info("Настройки успешно мигрированы из реестра Windows")
-    except OSError:
-        pass
+    legacy = {}
+    for group, names in _QT_KEYS.items():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\DocForge\DocForge\{group}") as key:
+                for name in names:
+                    try:
+                        value, kind = winreg.QueryValueEx(key, name)
+                    except FileNotFoundError:
+                        continue
+                    if kind not in (winreg.REG_SZ, winreg.REG_DWORD):
+                        continue
+                    if name == "highlight" and isinstance(value, int):
+                        if not 0 <= value < len(_QT_STYLES):
+                            continue
+                        value = _QT_STYLES[value]
+                    if name == "numsec":
+                        name = "number_sections"
+                    legacy[f"{group}/{name}"] = value
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            log.warning("Ошибка чтения настроек Qt: %s", error)
+            return
+    if legacy:
+        merged = legacy | data
+        if merged != data:
+            _save_settings(merged)
+            data.update(merged)
+        receipt.touch()
+        log.info("Импорт настроек Qt завершён")
 
 
 def _load_settings() -> dict[str, Any]:
@@ -57,11 +90,10 @@ def _load_settings() -> dict[str, Any]:
                     raise ValueError("Settings root must be an object")
         except Exception as e:
             log.warning("Ошибка чтения %s: %s", path, e)
-            data = {}
-    else:
+            _CACHE = {}
+            return _CACHE
+    if sys.platform == "win32" and not os.getenv("DOCFORGE_DATA"):
         _migrate_from_registry(data)
-        if data:
-            _save_settings(data)
 
     _CACHE = data
     return _CACHE
@@ -105,16 +137,6 @@ def get_str(key: str, default: str = "") -> str:
     if val is None:
         return default
     return str(val)
-
-
-def get_int(key: str, default: int = 0) -> int:
-    val = _load_settings().get(key)
-    if val is None:
-        return default
-    try:
-        return int(val)
-    except (ValueError, TypeError):
-        return default
 
 
 def put(key: str, value: Any) -> None:

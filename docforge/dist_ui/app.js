@@ -19,7 +19,6 @@
     installation: {active: false, status: 'idle'},
     installStarting: false,
     installCancelling: false,
-    windowsIntegration: {},
     recent: { markitdown: [], pandoc: [], images: [] },
     logFile: '',
     conflictPending: null, // Holds arguments when conflict dialog is shown
@@ -237,6 +236,7 @@
 
     try {
       const data = await window.pywebview.api.get_initial_state();
+      dom.appVersion.textContent = 'v' + data.version;
       state.language = data.language || 'ru';
       state.translations = data.translations || {};
       state.formats = data.formats || [];
@@ -246,7 +246,6 @@
       state.builtinPresetNames = data.builtin_preset_names || [];
       state.recent = data.recent || { markitdown: [], pandoc: [], images: [] };
       state.components = data.components || {};
-      state.windowsIntegration = data.windows_integration || {};
       state.platform = data.platform || 'win32';
       state.logFile = data.log_file || '';
 
@@ -562,18 +561,6 @@
     let targetTab = tabHint;
     const ext = paths[0].split('.').pop().toLowerCase();
     if (state.activeTab === 'images' && state.inputExtensions.images?.includes(ext)) targetTab = 'images';
-    if (!targetTab) {
-      const pandocExts = state.inputExtensions.pandoc || [];
-      const imagesExts = state.inputExtensions.images || [];
-      if (state.activeTab === 'images' && imagesExts.includes(ext)) {
-        targetTab = 'images';
-      } else if (pandocExts.includes(ext)) {
-        targetTab = 'pandoc';
-      } else {
-        targetTab = 'markitdown';
-      }
-    }
-
     switchTab(targetTab);
     return setInputs(targetTab, paths);
   }
@@ -1151,13 +1138,13 @@
 
   // Integration Modal
   dom.btnIntegration.onclick = async () => {
-    state.windowsIntegration = await window.pywebview.api.get_windows_integration();
-    dom.chkContextMenu.checked = !!state.windowsIntegration.context_menu;
-    dom.chkSendTo.checked = !!state.windowsIntegration.sendto;
+    const integration = await window.pywebview.api.get_windows_integration();
+    dom.chkContextMenu.checked = !!integration.context_menu;
+    dom.chkSendTo.checked = !!integration.sendto;
     document.getElementById('cleanupData').checked = false;
     document.getElementById('cleanupMiKTeX').checked = false;
     document.getElementById('cleanupMiKTeX').closest('label').style.display =
-      state.windowsIntegration.can_remove_miktex ? '' : 'none';
+      integration.can_remove_miktex ? '' : 'none';
     dom.modalIntegration.showModal();
   };
 
@@ -1172,7 +1159,6 @@
       return;
     }
     if (res.status === 'ok') {
-      state.windowsIntegration = res;
       dom.chkContextMenu.checked = res.context_menu;
       dom.chkSendTo.checked = res.sendto;
     } else { alert(res.message); }
@@ -1187,8 +1173,6 @@
       dom.chkSendTo.checked
     );
     if (res && res.status === 'ok') {
-      state.windowsIntegration.context_menu = res.context_menu;
-      state.windowsIntegration.sendto = res.sendto;
       dom.modalIntegration.close();
     } else if (res && res.message) {
       alert(res.message);

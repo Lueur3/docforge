@@ -1,6 +1,9 @@
 ; Inno Setup 6 Script for DocForge
 #define MyAppName "DocForge"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion GetStringFileInfo("dist\DocForge\DocForge.exe", "ProductVersion")
+#if MyAppVersion == ""
+  #error Build DocForge.exe with docforge.spec before compiling the installer
+#endif
 #define MyAppPublisher "Lueur3"
 #define MyAppURL "https://github.com/Lueur3/docforge"
 #define MyAppExeName "DocForge.exe"
@@ -9,6 +12,8 @@
 AppId={{D0CF086E-7891-4D96-A6F7-4C75B10D701A}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "docforge"
-version = "2.0.0"
+dynamic = ["version"]
 description = "Графическая обёртка над MarkItDown и Pandoc для конвертации документов"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -23,6 +23,9 @@ build = ["pyinstaller"]
 
 [project.scripts]
 docforge = "docforge.app:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "docforge.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["docforge*"]   # without this setuptools would also pick up tests/

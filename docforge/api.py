@@ -6,12 +6,12 @@ import sys
 import subprocess
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import webview
 
-from docforge import i18n, settings
-from docforge.core import chromium, components, conflicts, ffmpeg, images, latex, pandoc, presets
+from docforge import __version__, i18n, settings
+from docforge.core import components, conflicts, images, pandoc, presets
 from docforge.core.batch import BatchRunner, Job, pool_size
 from docforge.core.file_filters import IMAGES_EXTS, MARKITDOWN_EXTS, PANDOC_EXTS
 from docforge.core.installer import (
@@ -20,7 +20,7 @@ from docforge.core.installer import (
 )
 from docforge.core.markitdown import convert_to_markdown
 from docforge.core.pandoc import FORMATS, HIGHLIGHT_STYLES, PandocOptions
-from docforge.core.paths import get_resource_path, same_file, user_data_dir
+from docforge.core.paths import user_data_dir
 from docforge.core.scanner import scan_folder
 from docforge.core import winintegration as wi
 from docforge.i18n import tr
@@ -36,13 +36,11 @@ class Api:
 
     def __init__(self, incoming_files: list[str] | None = None) -> None:
         self._window: Optional[webview.Window] = None
-        self._incoming_files = incoming_files or []
-        self._pending_files = list(self._incoming_files)
+        self._pending_files = list(incoming_files or [])
         self._incoming_lock = threading.Lock()
         self._frontend_ready = False
         self._runner: Optional[BatchRunner] = None
         self._setup_worker: Optional[SetupWorker] = None
-        self._last_result: str = ""
         self._last_tab: str = ""
         self._batch_lock = threading.Lock()
         self._closing = threading.Event()
@@ -109,14 +107,6 @@ class Api:
     def get_initial_state(self) -> dict[str, Any]:
         """Provide full initial state on frontend load."""
         curr_lang = i18n.current()
-        active_presets = presets.user_presets()
-        merged_presets = {
-            name: p.to_dict() for name, p in presets.BUILTIN.items()
-        }
-        merged_presets.update({
-            name: p.to_dict() for name, p in active_presets.items()
-        })
-
         formats_list = [
             {"label": tr(label), "raw_label": label, "writer": writer, "ext": ext,
              "options": pandoc.supported_options(writer)}
@@ -125,19 +115,10 @@ class Api:
 
         styles_list = [{"label": tr(label), "value": value} for label, value in HIGHLIGHT_STYLES]
 
-        menu_installed = (
-            any(wi.context_menu_installed(ext) for ext in MENU_EXTS)
-            if sys.platform == "win32"
-            else False
-        )
-        sendto_installed = (
-            wi.sendto_installed() if sys.platform == "win32" else False
-        )
-
         log_path = user_data_dir() / "logs" / "docforge.log"
 
         return {
-            "version": "2.0.0",
+            "version": __version__,
             "batch": self.get_batch_state(),
             "language": curr_lang,
             "translations": i18n.RU,
@@ -148,7 +129,7 @@ class Api:
             "formats": formats_list,
             "input_extensions": {"pandoc": PANDOC_EXTS, "markitdown": MARKITDOWN_EXTS, "images": IMAGES_EXTS},
             "highlight_styles": styles_list,
-            "presets": merged_presets,
+            "presets": {name: preset.to_dict() for name, preset in presets.all_presets().items()},
             "builtin_preset_names": list(presets.BUILTIN.keys()),
             "recent": {
                 "markitdown": settings.get_recent("markitdown"),
@@ -167,13 +148,6 @@ class Api:
                 "pandoc/last_preset": settings.get_str("pandoc/last_preset", ""),
             },
             "components": self.check_components(refresh=False),
-            "windows_integration": {
-                "context_menu": menu_installed,
-                "sendto": sendto_installed,
-                "supported_count": len(MENU_EXTS),
-            },
-            "incoming_files": self._incoming_files,
-            "incoming_tab": self._target_tab(self._incoming_files),
             "log_file": str(log_path),
             "platform": sys.platform,
         }
@@ -388,6 +362,19 @@ class Api:
             "skipped": skipped,
         }
 
+    def _start_blocker(self) -> dict[str, Any] | None:
+        """All three operations check and start under the same batch lock."""
+        if self._closing.is_set():
+            return {"status": "error", "message": tr("The application is closing.")}
+        if self.get_installation_state()["active"]:
+            return {"status": "error", "message": tr("Wait for the component installation to finish.")}
+        if self._runner is not None and self._runner.is_alive():
+            if self._runner.finishing.is_set():
+                self._runner.join()
+            else:
+                return {"status": "busy", "batch": self._batch_state()}
+        return None
+
     def start_markitdown(
         self,
         input_paths: list[str],
@@ -397,37 +384,21 @@ class Api:
     ) -> dict[str, Any]:
         """Start MarkItDown conversion batch."""
         with self._batch_lock:
-            if self._closing.is_set():
-                return {"status": "error", "message": tr("The application is closing.")}
-            if self.get_installation_state()["active"]:
-                return {"status": "error", "message": tr("Wait for the component installation to finish.")}
-            if self._runner is not None and self._runner.is_alive():
-                if self._runner.finishing.is_set():
-                    self._runner.join()
-                else:
-                    return {"status": "busy", "batch": self._batch_state()}
+            if blocked := self._start_blocker():
+                return blocked
 
             settings.put("markitdown/extract_images", extract_images)
             prep = self._prepare_jobs(input_paths, output_target, "md", False, conflict_mode, media=extract_images)
             if prep["status"] != "ok":
                 return prep
 
-            jobs: list[Job] = prep["jobs"]
-            out_dir = Path(jobs[0].output_path).parent
-            out_dir.mkdir(parents=True, exist_ok=True)
-
-            self._last_result = jobs[0].output_path if len(jobs) == 1 else str(out_dir)
-            self._last_tab = "markitdown"
             image_counts: list[int] = []
 
             def worker(job: Job, *, on_proc) -> None:
                 c = convert_to_markdown(job.input_path, job.output_path, extract_images)
                 image_counts.append(c)
 
-            self._runner = BatchRunner(jobs, worker, max_workers=pool_size(len(jobs), heavy=False))
-            self._wire_runner(self._runner, len(jobs), image_counts)
-            self._runner.start()
-            return {"status": "started", "total": len(jobs), "skipped": prep["skipped"]}
+            return self._launch_batch("markitdown", prep, worker, image_counts, heavy=False)
 
     def start_pandoc(
         self,
@@ -439,15 +410,8 @@ class Api:
     ) -> dict[str, Any]:
         """Start Pandoc conversion batch."""
         with self._batch_lock:
-            if self._closing.is_set():
-                return {"status": "error", "message": tr("The application is closing.")}
-            if self.get_installation_state()["active"]:
-                return {"status": "error", "message": tr("Wait for the component installation to finish.")}
-            if self._runner is not None and self._runner.is_alive():
-                if self._runner.finishing.is_set():
-                    self._runner.join()
-                else:
-                    return {"status": "busy", "batch": self._batch_state()}
+            if blocked := self._start_blocker():
+                return blocked
 
             try:
                 opts = PandocOptions(
@@ -468,12 +432,6 @@ class Api:
                 return prep
 
             jobs: list[Job] = prep["jobs"]
-            out_dir = Path(jobs[0].output_path).parent
-            out_dir.mkdir(parents=True, exist_ok=True)
-
-            self._last_result = jobs[0].output_path if len(jobs) == 1 else str(out_dir)
-            self._last_tab = "pandoc"
-
 
             def say(msg: str) -> None:
                 self.notify_js("onMessage", msg)
@@ -487,10 +445,7 @@ class Api:
                     on_proc=on_proc,
                 )
 
-            self._runner = BatchRunner(jobs, worker, max_workers=pool_size(len(jobs), heavy=opts.is_heavy))
-            self._wire_runner(self._runner, len(jobs), [])
-            self._runner.start()
-            return {"status": "started", "total": len(jobs), "skipped": prep["skipped"]}
+            return self._launch_batch("pandoc", prep, worker, [], heavy=opts.is_heavy)
 
     def start_images(
         self,
@@ -500,37 +455,32 @@ class Api:
     ) -> dict[str, Any]:
         """Start image extraction batch."""
         with self._batch_lock:
-            if self._closing.is_set():
-                return {"status": "error", "message": tr("The application is closing.")}
-            if self.get_installation_state()["active"]:
-                return {"status": "error", "message": tr("Wait for the component installation to finish.")}
-            if self._runner is not None and self._runner.is_alive():
-                if self._runner.finishing.is_set():
-                    self._runner.join()
-                else:
-                    return {"status": "busy", "batch": self._batch_state()}
+            if blocked := self._start_blocker():
+                return blocked
 
             prep = self._prepare_jobs(input_paths, dest_folder, "", True, conflict_mode)
             if prep["status"] != "ok":
                 return prep
 
-            jobs: list[Job] = prep["jobs"]
-            self._last_result = jobs[0].output_path if len(jobs) == 1 else str(Path(jobs[0].output_path).parent)
-            self._last_tab = "images"
             counts: list[int] = []
 
             def worker(job: Job, *, on_proc) -> None:
                 n = images.extract_images_only(job.input_path, job.output_path)
                 counts.append(n)
 
-            self._runner = BatchRunner(jobs, worker, max_workers=pool_size(len(jobs), heavy=False))
-            self._wire_runner(self._runner, len(jobs), counts)
-            self._runner.start()
-            return {"status": "started", "total": len(jobs), "skipped": prep["skipped"]}
+            return self._launch_batch("images", prep, worker, counts, heavy=False)
 
-    def _wire_runner(self, runner: BatchRunner, total: int, metrics: list[int]) -> None:
-        """Connect runner callbacks to frontend notifications."""
-        tab, result_path = self._last_tab, self._last_result
+    def _launch_batch(
+        self, tab: str, prep: dict[str, Any], worker: Callable[..., None],
+        metrics: list[int], *, heavy: bool,
+    ) -> dict[str, Any]:
+        jobs: list[Job] = prep["jobs"]
+        first = Path(jobs[0].output_path)
+        if tab != "images":
+            first.parent.mkdir(parents=True, exist_ok=True)
+        result_path = jobs[0].output_path if len(jobs) == 1 else str(first.parent)
+        runner = BatchRunner(jobs, worker, max_workers=pool_size(len(jobs), heavy=heavy))
+
         def on_prog(done: int, tot: int, name: str) -> None:
             self.notify_js("onProgress", {"done": done, "total": tot, "name": name})
 
@@ -555,6 +505,10 @@ class Api:
         runner.progress.connect(on_prog)
         runner.message.connect(on_msg)
         runner.completed.connect(on_comp)
+        self._runner = runner
+        self._last_tab = tab
+        runner.start()
+        return {"status": "started", "total": len(jobs), "skipped": prep["skipped"]}
 
     def get_batch_state(self) -> dict[str, Any]:
         with self._batch_lock:

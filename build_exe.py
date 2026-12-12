@@ -12,6 +12,8 @@ import sys
 import time
 from pathlib import Path
 
+from docforge import __version__
+
 ROOT = Path(__file__).resolve().parent
 SPEC_FILE = ROOT / "docforge.spec"
 DIST_DIR = ROOT / "dist"
@@ -81,7 +83,11 @@ def check_inno_setup() -> Path | None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build DocForge executable")
     parser.add_argument("--clean", action="store_true", help="Clean build directories first")
+    parser.add_argument("--require-installer", action="store_true", help="Fail if Inno Setup is missing")
     args = parser.parse_args()
+    iscc_path = check_inno_setup()
+    if args.require_installer and not iscc_path:
+        parser.error("Inno Setup 6 (ISCC.exe) is required")
 
     if args.clean:
         clean()
@@ -90,19 +96,16 @@ def main() -> None:
     if not success:
         sys.exit(1)
 
-    iscc_path = check_inno_setup()
-    iss_file = ROOT / "installer.iss"
-    if iscc_path and iss_file.is_file():
-        print(f"[*] Inno Setup found: {iscc_path}")
-        print(f"[*] Compiling installer via {iss_file.name}...")
-        res = subprocess.run([str(iscc_path), str(iss_file)], cwd=str(ROOT))
-        if res.returncode == 0:
-            print("[+] Installer compiled successfully in dist/")
-        else:
-            print(f"[-] Inno Setup exited with code {res.returncode}")
-    else:
-        if not iscc_path:
-            print("[i] Inno Setup (ISCC.exe) not found. To build setup installer, install Inno Setup 6.")
+    if not iscc_path:
+        print("[i] Inno Setup 6 not found. Built only the standalone application.")
+        return
+
+    print(f"[*] Compiling installer via {iscc_path}...")
+    subprocess.run([str(iscc_path), str(ROOT / "installer.iss")], cwd=ROOT, check=True)
+    installer = DIST_DIR / f"DocForge-Setup-{__version__}.exe"
+    if not installer.is_file():
+        raise SystemExit(f"Installer missing: {installer}")
+    print(f"[+] Installer: {installer}")
 
 
 if __name__ == "__main__":

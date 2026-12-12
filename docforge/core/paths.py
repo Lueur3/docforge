@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def is_frozen() -> bool:
-    """Return True if running inside a PyInstaller/Nuitka frozen executable."""
+    """Return True if running inside a PyInstaller frozen executable."""
     return getattr(sys, "frozen", False)
 
 
@@ -104,13 +104,6 @@ def find_bundled_pandoc() -> Path | None:
         return Path(system_pandoc)
 
     return None
-
-
-def init_runtime_environment() -> None:
-    """Early initialization of runtime paths and environment."""
-    find_bundled_pandoc()
-    # Playwright retains its default shared cache; our resolver prefers a private
-    # compatible revision without changing another project's browser environment.
 
 
 def path_key(path: str | Path) -> str:

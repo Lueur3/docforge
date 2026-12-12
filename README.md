@@ -139,7 +139,8 @@ are extracted with PyMuPDF; other formats via MarkItDown.
 
 ### 1. Prebuilt Binaries (recommended)
 
-Download `DocForge-Setup-2.0.0.exe` (or the portable `DocForge-Portable-2.0.0.zip`) from the [Releases](https://github.com/Lueur3/docforge/releases) page. The installer configures desktop, start menu, and SendTo shortcuts.
+See [Releases](https://github.com/Lueur3/docforge/releases) for available builds.
+The installer creates a Start menu shortcut. Desktop and SendTo shortcuts are optional.
 
 ### 2. Run from source (for development)
 
@@ -245,30 +246,22 @@ the folder. When reporting a problem, attach this file.
 
 ## Building Executable (.exe) and Installer
 
-To create a standalone application without requiring Python:
+Use a clean Python 3.14.10 x64 environment on Windows. Place `pandoc.exe` and the
+license files from the Pandoc 3.10 x64 archive in `bin`, or set `DOCFORGE_PANDOC`
+to the full path of `pandoc.exe`. The [build workflow](.github/workflows/release.yml)
+includes the archive checksum.
 
-### 1. Fast build (PyInstaller `--onedir`)
-
-```bash
+```powershell
+python -m pip install -r requirements-build.txt
+python -m pip install --no-build-isolation -e ".[build]" -c requirements-build.txt
 python build_exe.py
 ```
 
-- Builds into `dist\DocForge\` (no temporary extraction overhead, startup in ~200–350 ms).
-- Standalone executable: `dist\DocForge\DocForge.exe`.
-- If **Inno Setup 6** is installed, an installer `dist\DocForge-Setup-2.0.0.exe` is generated automatically.
-
-### 2. Manual Inno Setup build
-
-Open `installer.iss` in Inno Setup Compiler and click **Compile** (or run `iscc installer.iss`).
-
-### 3. Native machine code compilation (Nuitka)
-
-For compiling Python to C machine code:
-
-```bash
-pip install nuitka
-python build_nuitka.py
-```
+PyInstaller creates `dist/DocForge/DocForge.exe`. Copy the whole `dist/DocForge`
+directory for portable use. With Inno Setup 6 installed, the script also creates
+`dist/DocForge-Setup-<version>.exe`. Pass `--require-installer` to require this step.
+Set the version in `docforge/__init__.py` and rebuild the EXE before compiling
+`installer.iss`, which reads the version from the executable.
 
 ---
 
@@ -277,7 +270,6 @@ python build_nuitka.py
 ```
 main.py                    entry point (run: python main.py)
 build_exe.py               build standalone .exe (PyInstaller onedir + Inno Setup)
-build_nuitka.py            compile with Nuitka
 docforge.spec              PyInstaller build specification
 installer.iss              Inno Setup installer script
 pyproject.toml             package metadata, dependencies, ruff config

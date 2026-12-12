@@ -27,8 +27,12 @@ def digest(path: Path) -> str:
 
 
 def verify_bundle(exe: Path, source: Path) -> dict:
+    from docforge import __version__
+
     internal = exe.parent / "_internal"
     manifest = json.loads((internal / "build-manifest.json").read_text(encoding="utf-8"))
+    if manifest["version"] != __version__:
+        raise RuntimeError("Bundle version differs from the Python package")
     for name, expected in manifest["sources"].items():
         if digest(source / name) != expected:
             raise RuntimeError(f"EXE is stale: {name} differs from the build manifest")
@@ -42,7 +46,8 @@ def verify_bundle(exe: Path, source: Path) -> dict:
     for name in ("index.html", "app.js", "styles.css"):
         if digest(internal / "docforge" / "dist_ui" / name) != digest(source / "docforge" / "dist_ui" / name):
             raise RuntimeError(f"Bundled UI differs from source: {name}")
-    return {"source_id": manifest["source_id"], "python": manifest["python"], "exe_sha256": digest(exe)}
+    return {"source_id": manifest["source_id"], "python": manifest["python"],
+            "version": manifest["version"], "exe_sha256": digest(exe)}
 
 
 class Startup(C.Structure):
@@ -367,8 +372,11 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         state = page.evaluate("() => window.pywebview.api.get_initial_state()")
         if not Path(state["log_file"]).resolve().is_relative_to(run.resolve()):
             raise RuntimeError("Refusing settings changes: application data is not isolated")
-        if str(fixture) not in state["incoming_files"]:
-            raise RuntimeError("CLI input was not received by the real Python API")
+        from docforge import __version__
+        if state["version"] != __version__ or page.locator("#appVersion").inner_text() != f"v{__version__}":
+            raise RuntimeError("API or displayed version differs from the Python package")
+        page.wait_for_function("path => document.querySelector('#panInputs').value === path",
+                               arg=str(fixture))
         page.locator('.nav-tab[data-tab="pandoc"]').click()
         page.locator("#pane-pandoc.active").wait_for()
         page.locator("#panSettingsToggle").click()
@@ -388,6 +396,9 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         result = {"theme": expected_theme, "browser": browser.version, "log_file": state["log_file"], "components": state["components"]}
         if first_session:
             result["conversion_baseline"] = conversion_baseline(page, run, fixture)
+            for name, check in result["conversion_baseline"].items():
+                if not check["success"]:
+                    raise RuntimeError(f"{name} conversion failed: {check}")
             if batch_paths:
                 from webview2_batch_paths import check_batch_paths
                 result["batch_paths"] = check_batch_paths(page, run)

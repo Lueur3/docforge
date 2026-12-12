@@ -11,7 +11,7 @@ from webview.dom import DOMEventHandler
 
 from docforge import i18n
 from docforge.api import Api
-from docforge.core.paths import get_resource_path, init_runtime_environment, is_frozen
+from docforge.core.paths import get_resource_path, is_frozen
 from docforge.core.single_instance import SingleInstanceServer, send_to_existing_instance
 from docforge.logging_setup import setup_logging
 
@@ -75,7 +75,6 @@ def main() -> None:
     if sys.argv[1:] and sys.argv[1] in {"--install-sendto", "--prepare-removal"}:
         raise SystemExit(run_shell_command(sys.argv[1:]))
     log_file = setup_logging()
-    init_runtime_environment()
 
     if is_frozen() and sys.platform == "win32":
         from docforge.core import winintegration as wi

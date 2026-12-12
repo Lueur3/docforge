@@ -1,7 +1,6 @@
 """Tiny translation layer: English source strings, Russian looked up in a dict.
 
-No Qt Linguist toolchain — the app has two languages and a few hundred strings,
-so a plain dict keeps everything editable in one file and needs no build step.
+A plain dict keeps translations editable in one file without a build step.
 Untranslated text falls back to the English source, so a missing entry degrades
 gracefully instead of showing an empty label.
 """
@@ -288,20 +287,11 @@ RU: dict[str, str] = {
     "Save alongside": "Сохранить рядом",
 
     # --- components dialog -------------------------------------------------
-    "DocForge — component setup": "DocForge — настройка компонентов",
     "DocForge — components": "DocForge — компоненты",
-    "DocForge uses external components. Below is what will be downloaded and "
-    "from where. The optional ones can be switched off.":
-        "DocForge использует внешние компоненты. Ниже показано, что и откуда "
-        "будет загружено. Необязательные компоненты можно отключить.",
-    "MarkItDown + Pandoc — the conversion core":
-        "MarkItDown + Pandoc — ядро конвертации",
     "ffmpeg — audio and video in the MarkItDown tab":
         "ffmpeg — аудио и видео во вкладке MarkItDown",
     "MiKTeX — PDF output in the Pandoc tab (LaTeX engine)":
         "MiKTeX — вывод в PDF во вкладке Pandoc (движок LaTeX)",
-    "Chromium — browser-style PDF in the Pandoc tab":
-        "Chromium — PDF «как браузер» во вкладке Pandoc",
     "Chromium — HTML/CSS styling for PDF output":
         "Chromium — PDF вёрстка веб-страницей",
     "Install or check components": "Установить или проверить компоненты",
@@ -311,11 +301,6 @@ RU: dict[str, str] = {
     "Drop files here": "Перетащите файлы сюда",
     "Supported formats will be routed automatically":
         "Поддерживаемые форматы определятся автоматически",
-    "Source: {source}": "Источник: {source}",
-    "  —  ✓ already installed": "  —  ✓ уже установлено",
-    "  —  required": "  —  обязательно",
-    "Install and continue": "Установить и продолжить",
-    "Installation error": "Ошибка установки",
 
     # --- integration dialog ------------------------------------------------
     "DocForge — Windows integration": "DocForge — интеграция с Windows",

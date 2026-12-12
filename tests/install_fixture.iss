@@ -3,7 +3,7 @@
 [Setup]
 AppId=DocForge-B07-Fixture
 AppName=DocForge B07 fixture
-AppVersion=2.0.0
+AppVersion={#GetStringFileInfo(SourceBundle + "\DocForge.exe", "ProductVersion")}
 DefaultDirName={#InstallTarget}
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
