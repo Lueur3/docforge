@@ -182,3 +182,44 @@ def uninstall_sendto() -> None:
         sendto_shortcut().unlink()
         if sendto_state() != "absent":
             raise OSError("Failed to remove SendTo shortcut")
+
+
+def register_cleanup_owner() -> None:
+    from docforge.core.paths import user_data_dir
+    helper = get_resource_path("cleanup.ps1")
+    _powershell(f"& {_quote(helper)} -Application {_quote(app_dir())} -DataDirectory {_quote(user_data_dir())} -Register; if($LASTEXITCODE) {{exit $LASTEXITCODE}}")
+
+
+def _cleanup_command() -> list[str]:
+    from docforge.core.paths import user_data_dir
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    return [str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+            str(get_resource_path("cleanup.ps1")), "-Application", str(app_dir()), "-DataDirectory", str(user_data_dir())]
+
+
+def can_remove_miktex() -> bool:
+    from docforge.core.paths import component_dir
+    if not is_frozen() or not (component_dir("miktex") / "docforge-install.json").is_file():
+        return False
+    try:
+        return subprocess.run([*_cleanup_command(), "-CheckMiKTeX"], creationflags=NO_WINDOW, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def prepare_cleanup(*, remove_data: bool, remove_miktex: bool, wait_for_exit: bool) -> str:
+    import uuid
+    report = Path(os.environ["TEMP"]) / ("DocForge-cleanup-" + uuid.uuid4().hex + ".json")
+    args = [*_cleanup_command(), "-Report", str(report),
+            "-WaitForProcess" if wait_for_exit else "-IgnoreProcessId", str(os.getpid())]
+    if remove_data:
+        args.append("-RemoveData")
+    if remove_miktex:
+        args.append("-RemoveMiKTeX")
+    if wait_for_exit:
+        preflight = ["-IgnoreProcessId" if value == "-WaitForProcess" else value for value in args]
+        subprocess.run([*preflight, "-Preflight"], check=True, creationflags=NO_WINDOW, timeout=120)
+        subprocess.Popen(args, creationflags=NO_WINDOW)
+    else:
+        subprocess.run(args, check=True, creationflags=NO_WINDOW, timeout=120)
+    return str(report)

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import sys
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any, Optional
@@ -687,10 +688,24 @@ class Api:
         return {
             "context_menu": any(wi.context_menu_installed(e) for e in wi.registered_extensions()),
             "sendto": wi.sendto_installed(),
+            "can_remove_miktex": wi.can_remove_miktex(),
         }
 
-    def prepare_removal(self) -> dict[str, Any]:
-        """Remove this copy's shell entries; component/data cleanup belongs to B09."""
+    def prepare_removal(self, remove_data: bool = False, remove_miktex: bool = False) -> dict[str, Any]:
+        from docforge.core.paths import is_frozen
+        if type(remove_data) is not bool or type(remove_miktex) is not bool:
+            return {"status": "error", "message": "Expected boolean cleanup options"}
+        with self._batch_lock:
+            if self._runner is not None and self._runner.is_alive():
+                return {"status": "error", "message": tr("Wait for the conversion to finish before cleanup.")}
+            if self._setup_worker is not None and self._setup_worker.is_alive():
+                return {"status": "error", "message": tr("Wait for the component installation to finish.")}
+            if is_frozen():
+                try:
+                    report = wi.prepare_cleanup(remove_data=remove_data, remove_miktex=remove_miktex, wait_for_exit=True)
+                    return {"status": "preparing", "report": report}
+                except (OSError, subprocess.SubprocessError) as error:
+                    return {"status": "error", "message": str(error)}
         return self.set_windows_integration(False, False)
 
     def set_windows_integration(self, context_menu: bool, sendto: bool) -> dict[str, Any]:

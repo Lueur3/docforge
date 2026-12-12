@@ -1,6 +1,7 @@
 """DocForge entry point (pywebview desktop GUI)."""
 import logging
 import os
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -40,17 +41,48 @@ def get_ui_path() -> Path:
     return candidates[0]
 
 
-def main() -> None:
-    if sys.argv[1:] in (["--install-sendto"], ["--prepare-removal"]):
-        from docforge.core import winintegration as wi
-        if sys.argv[1] == "--install-sendto":
+def run_shell_command(arguments: list[str]) -> int:
+    """Installer and portable commands report expected failures without a GUI crash."""
+    from docforge.core import winintegration as wi
+    try:
+        if arguments == ["--install-sendto"]:
             wi.install_sendto()
+        elif arguments and arguments[0] == "--prepare-removal":
+            allowed = {"--prepare-removal", "--remove-data", "--remove-miktex"}
+            if set(arguments) - allowed:
+                raise ValueError("Unknown removal option")
+            if is_frozen():
+                wi.register_cleanup_owner()
+                wi.prepare_cleanup(remove_data="--remove-data" in arguments,
+                                   remove_miktex="--remove-miktex" in arguments, wait_for_exit=False)
+            else:
+                wi.uninstall_context_menu([])
+                wi.uninstall_sendto()
         else:
-            wi.uninstall_context_menu([])
-            wi.uninstall_sendto()
-        return
+            raise ValueError("Unknown shell command")
+        return 0
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        report = Path(os.environ.get("TEMP", str(Path.home()))) / "DocForge-command.log"
+        try:
+            with report.open("a", encoding="utf-8") as stream:
+                stream.write(f"{arguments!r}: {error}\n")
+        except OSError:
+            pass
+        return 3 if isinstance(error, FileExistsError) else 1
+
+
+def main() -> None:
+    if sys.argv[1:] and sys.argv[1] in {"--install-sendto", "--prepare-removal"}:
+        raise SystemExit(run_shell_command(sys.argv[1:]))
     log_file = setup_logging()
     init_runtime_environment()
+
+    if is_frozen() and sys.platform == "win32":
+        from docforge.core import winintegration as wi
+        try:
+            wi.register_cleanup_owner()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            log.warning("Cannot register cleanup ownership: %s", error)
 
     # files passed on the command line (Explorer context menu / SendTo)
     incoming = [os.path.abspath(a) for a in sys.argv[1:] if os.path.isfile(a)]

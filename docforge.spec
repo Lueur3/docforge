@@ -15,6 +15,7 @@ icon_file = ROOT / "docforge" / "resources" / "app.ico"
 ui_dir = ROOT / "docforge" / "dist_ui"
 
 datas = [
+    (str(ROOT / "docforge/resources/cleanup.ps1"), "resources"),
     (str(icon_file), "resources"),
     (str(icon_file), "docforge/resources"),
     (str(ui_dir), "docforge/dist_ui"),
@@ -42,6 +43,7 @@ for name in ("COPYRIGHT.txt", "COPYING.rtf"):
         datas.append((str(pandoc_license), "licenses/pandoc"))
 
 source_files = [ROOT / name for name in ("main.py", "pyproject.toml", "docforge.spec", "build_exe.py")]
+source_files += [ROOT / "docforge/resources/cleanup.ps1", ROOT / "installer.iss"]
 source_files += list((ROOT / "docforge").rglob("*.py"))
 source_files += [p for p in ui_dir.rglob("*") if p.is_file()]
 hashes = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

@@ -392,8 +392,10 @@
             Необязательные ярлыки Проводника (HKCU). Права администратора не требуются.
           </p>
 
-          <p class="modal-desc" data-i18n="Prepare for removal removes this copy's Explorer shortcuts. Component and data cleanup is separate."></p>
+          <p class="modal-desc" data-i18n="Prepare for removal closes this copy, removes its Explorer shortcuts and verified private components. Unknown files are kept."></p>
           <div class="integration-options">
+            <label class="checkbox-label"><input type="checkbox" id="cleanupData"><span class="custom-checkbox"></span><span data-i18n="Remove settings and logs during preparation">Удалить настройки и логи при подготовке</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="cleanupMiKTeX"><span class="custom-checkbox"></span><span data-i18n="Remove private MiKTeX (other programs may use it)">Удалить собственный MiKTeX (его могут использовать другие программы)</span></label>
             <label class="checkbox-label">
               <input type="checkbox" id="chkContextMenu">
               <span class="custom-checkbox"></span>

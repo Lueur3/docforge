@@ -28,7 +28,7 @@ docforge = "docforge.app:main"
 include = ["docforge*"]   # without this setuptools would also pick up tests/
 
 [tool.setuptools.package-data]
-docforge = ["resources/*.ico", "dist_ui/*"]
+docforge = ["resources/*.ico", "resources/*.ps1", "dist_ui/*"]
 
 [tool.ruff]
 target-version = "py314"

@@ -52,7 +52,17 @@ def record_install(name: str, path: Path, *, version: str, source: str) -> dict:
     root = _private_entry(name, path)
     if not version or not source.startswith("https://"):
         raise ValueError("A version and HTTPS source are required")
-    receipt = {"schema": 1, "component": name, "owner": "DocForge",
+    files = {}
+    for directory, folders, names in os.walk(root, followlinks=False):
+        for name_part in folders + names:
+            item = Path(directory) / name_part
+            if item.is_symlink() or item.is_junction():
+                raise ValueError("Component payload cannot contain links or junctions")
+        for filename in names:
+            item = Path(directory) / filename
+            if item.name not in {RECEIPT, RECEIPT + ".tmp"}:
+                files[str(item.relative_to(root))] = _hash(item)
+    receipt = {"schema": 1, "files": files, "component": name, "owner": "DocForge",
                "install_id": uuid.uuid4().hex, "root": str(root),
                "application": str(app_dir().resolve()),
                "entry": str(path.absolute().relative_to(root)),

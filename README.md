@@ -37,6 +37,30 @@ The **Integration** button (top-right corner) offers two shortcuts, both written
 Files handed over this way land on the tab that fits them (Pandoc when it can read the
 format, otherwise MarkItDown).
 
+### Removal
+
+Close DocForge and use Windows **Installed apps** to uninstall it. The uninstaller
+removes this copy's shell entries and verified private component files. Settings,
+presets, recent selections, logs and private MiKTeX are kept by default; their
+removal requires a separate choice. Other programs may use MiKTeX.
+
+System Python/Pandoc/ffmpeg, shared WebView2, other copies and documents are kept.
+Unknown, legacy or changed component files are preserved. A link/junction or busy
+file can stop automatic cleanup; review `%TEMP%\DocForge-cleanup.json` and retry.
+Cleanup is independent of the main EXE.
+
+For portable copies, use **Integration → Prepare for removal** before deleting the
+application folder. The app closes, then cleans its integration and verified
+components; optional checkboxes control settings/logs and MiKTeX. Wait for the
+latest `%TEMP%\DocForge-cleanup-*.json` report to show `complete` in the `phase`
+field. Deleting the folder alone cannot unregister shell entries.
+The equivalent CLI is `DocForge.exe --prepare-removal`, with optional
+`--remove-data` and `--remove-miktex`. Silent uninstall keeps both by default;
+`/REMOVEDATA` and `/REMOVEMIKTEX` explicitly select removal.
+
+A SendTo shortcut owned by another copy is preserved. The CLI reports this conflict
+with exit code 3 and `%TEMP%\DocForge-command.log`.
+
 ### MarkItDown tab
 
 Converts any supported file to Markdown using Microsoft's MarkItDown library.

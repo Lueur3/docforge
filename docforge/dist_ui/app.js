@@ -1154,11 +1154,23 @@
     state.windowsIntegration = await window.pywebview.api.get_windows_integration();
     dom.chkContextMenu.checked = !!state.windowsIntegration.context_menu;
     dom.chkSendTo.checked = !!state.windowsIntegration.sendto;
+    document.getElementById('cleanupData').checked = false;
+    document.getElementById('cleanupMiKTeX').checked = false;
+    document.getElementById('cleanupMiKTeX').closest('label').style.display =
+      state.windowsIntegration.can_remove_miktex ? '' : 'none';
     dom.modalIntegration.showModal();
   };
 
   document.getElementById('btnPrepareRemoval').onclick = async () => {
-    const res = await window.pywebview.api.prepare_removal();
+    if (!confirm(t('Start cleanup with the selected options?') + '\n' +
+                 t('Cleanup report') + ' — %TEMP%\\DocForge-cleanup-*.json')) return;
+    const res = await window.pywebview.api.prepare_removal(
+      document.getElementById('cleanupData').checked,
+      document.getElementById('cleanupMiKTeX').checked);
+    if (res.status === 'preparing') {
+      await window.pywebview.api.on_closing();
+      return;
+    }
     if (res.status === 'ok') {
       state.windowsIntegration = res;
       dom.chkContextMenu.checked = res.context_menu;
