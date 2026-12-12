@@ -7,7 +7,7 @@ import sys
 import uuid
 import winreg
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from check_webview2 import DesktopApp, wait_until, cdp_ready, conversion_baseline
 from docforge.core.paths import find_bundled_pandoc
 
@@ -52,8 +52,30 @@ main()
             browser = pw.chromium.connect_over_cdp(f'http://127.0.0.1:{port}')
             page = browser.contexts[0].pages[0]
             page.wait_for_function('() => document.querySelector("#panFormatSelect").options.length > 5')
-            response = page.evaluate('() => window.pywebview.api.set_windows_integration(true, true)')
-            assert response['status'] == 'ok', response
+            page.locator('#btnIntegration').click()
+            menu = page.locator('#chkContextMenu')
+            sendto = page.locator('#chkSendTo')
+            apply = page.locator('#btnApplyIntegration')
+            cancel = page.locator('#btnDismissIntegration')
+            expect(menu).to_be_enabled()
+            expect(apply).to_be_disabled()
+            menu.check()
+            sendto.check()
+            expect(apply).to_be_enabled()
+            cancel.click()
+            expect(menu).not_to_be_checked()
+            expect(sendto).not_to_be_checked()
+            expect(apply).to_be_disabled()
+            assert not (run / 'SendTo/DocForge.lnk').exists()
+            menu.check()
+            sendto.check()
+            apply.click()
+            expect(menu).to_be_enabled(timeout=30000)
+            expect(apply).to_be_disabled()
+            expect(menu).to_be_checked()
+            expect(sendto).to_be_checked()
+            page.screenshot(path=str(run / 'applied.png'))
+            result['apply_and_discard'] = True
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, namespace + r'\.md\shell\DocForge\command') as key:
                 command = winreg.QueryValueEx(key, '')[0]
             # Execute exactly the registered command, with the selected file substituted.
@@ -78,20 +100,27 @@ main()
             result['conversion'] = conversion_baseline(page, run, fixture)
             assert all(item['success'] for item in result['conversion'].values()), result['conversion']
             page.locator('#btnIntegration').click()
-            page.locator('#modalIntegration').wait_for()
-            page.locator('label:has(#cleanupData)').click()
-            assert page.locator('#cleanupData').is_checked()
+            expect(menu).to_be_enabled()
+            expect(menu).to_be_checked()
+            expect(sendto).to_be_checked()
+            page.locator('#removal summary').click()
+            expect(page.locator('#cleanupData')).to_be_hidden()
             page.once('dialog', lambda dialog: dialog.dismiss())
             page.locator('#btnPrepareRemoval').click()
             assert (run / 'SendTo/DocForge.lnk').exists()
-            page.locator('#modalIntegration').evaluate('(d) => d.close()')
+            page.locator('[data-tab="pandoc"]').click()
             page.locator('#btnIntegration').click()
-            page.locator('#modalIntegration').wait_for()
+            expect(menu).to_be_enabled()
+            expect(page.locator('#btnPrepareRemoval')).to_be_hidden()
+            page.locator('#removal summary').click()
             assert not page.locator('#cleanupData').is_checked()
             assert not page.locator('#cleanupMiKTeX').is_checked()
             assert not page.locator('label:has(#cleanupMiKTeX)').is_visible()
             page.once('dialog', lambda dialog: dialog.accept())
             page.locator('#btnPrepareRemoval').click()
+            expect(menu).to_be_enabled(timeout=30000)
+            expect(menu).not_to_be_checked()
+            expect(sendto).not_to_be_checked()
             wait_until(lambda: not (run / 'SendTo/DocForge.lnk').exists())
             response = page.evaluate('() => window.pywebview.api.get_windows_integration()')
             assert not response['context_menu'] and not response['sendto'], response

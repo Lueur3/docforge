@@ -586,6 +586,18 @@ class Api:
 
             def finish_close() -> None:
                 self.shutdown()
+                # The probe lock is released before pywebview returns its result
+                # to JS. Give pending UI requests time to receive that reply.
+                if self._window is not None and self._frontend_ready:
+                    drained = threading.Event()
+                    try:
+                        self._window.evaluate_js(
+                            "window.docforge.prepareClose()", callback=lambda _: drained.set()
+                        )
+                        if not drained.wait(timeout=3):
+                            log.warning("Timed out waiting for the UI to finish pending requests")
+                    except Exception:
+                        log.exception("Could not finish pending UI requests")
                 self._close_ready.set()
                 if self._window is not None:
                     self._window.destroy()
@@ -664,9 +676,11 @@ class Api:
     # ------------------------------------------------- Windows Shell Integration
 
     def get_windows_integration(self) -> dict[str, Any]:
+        from docforge.core.paths import is_frozen
         if sys.platform != "win32":
             return {"context_menu": False, "sendto": False}
         return {
+            "can_cleanup_data": is_frozen(),
             "context_menu": any(wi.context_menu_installed(e) for e in wi.registered_extensions()),
             "sendto": wi.sendto_installed(),
             "can_remove_miktex": wi.can_remove_miktex(),

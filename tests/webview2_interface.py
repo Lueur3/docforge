@@ -123,6 +123,21 @@ def check_shell(page, root: Path) -> int:
         "en": ("Convert to Markdown", "Image extraction", "Conversion"),
     }
     actions = {"markitdown": "midConvertBtn", "images": "imgExtractBtn", "pandoc": "panConvertBtn"}
+    services = {
+        "components": ("Компоненты", "Components", "#btnCheckComponents"),
+        "integration": ("Интеграция с Windows", "Windows integration", "#btnApplyIntegration"),
+    }
+
+    def form_and_results():
+        return page.evaluate("""() => [
+            document.querySelector('#panOutput').value,
+            document.querySelector('#panFormatSelect').value,
+            document.querySelector('#panSettingsCard').classList.contains('open'),
+            document.querySelector('#panToc').checked,
+            [...document.querySelectorAll('#panInputs .source-info')].map(e => e.title),
+            document.querySelector('#queueList').textContent,
+        ]""")
+
     try:
         page.wait_for_function("() => [...document.querySelectorAll('.sidebar img')].every(i => i.naturalWidth)")
         expect(page.locator(".mascot img")).to_have_css("width", "80px")
@@ -143,6 +158,36 @@ def check_shell(page, root: Path) -> int:
                         )].every(e => e.scrollWidth <= e.clientWidth + 1)"""), (width, lang, theme, tool)
                         screens += 1
                     page.screenshot(path=str(root / f"shell-{width}-{lang}-{theme}.png"), animations="disabled")
+                    before = form_and_results()
+                    for tool, (ru, en, button) in services.items():
+                        page.locator(f'[data-tab="{tool}"]').click()
+                        expect(page.locator("#pageTitle")).to_have_text(ru if lang == "ru" else en)
+                        expect(page.locator(".nav-tab.active")).to_have_attribute("data-tab", tool)
+                        expect(page.locator(".btn-action:visible")).to_have_count(0)
+                        expect(page.locator(button)).to_be_in_viewport(ratio=1)
+                        expect(page.locator("#btnCheckComponents" if tool == "components" else "#chkSendTo")).to_be_enabled(timeout=90000)
+                        assert page.evaluate("""() => [...document.querySelectorAll(
+                            '.main-content, .service.active, .status-card, .sidebar button'
+                        )].every(e => e.scrollWidth <= e.clientWidth + 1)"""), (width, lang, theme, tool)
+                        page.keyboard.press("Control+Enter")
+                        page.screenshot(path=str(root / f"{tool}-{width}-{lang}-{theme}.png"), animations="disabled")
+                        screens += 1
+                    page.locator('[data-tab="pandoc"]').click()
+                    assert form_and_results() == before
+        page.locator("#btnIntegration").click()
+        expect(page.locator("#chkContextMenu")).to_be_enabled()
+        page.locator("#removal summary").focus()
+        page.keyboard.press("Space")
+        page.locator("#cleanupData").check()
+        expect(page.locator("#btnApplyIntegration")).to_be_disabled()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.locator("#btnPrepareRemoval").click()
+        page.locator("#btnComponents").click()
+        page.locator("#btnIntegration").click()
+        expect(page.locator("#btnPrepareRemoval")).to_be_hidden()
+        page.locator("#removal summary").click()
+        expect(page.locator("#cleanupData")).not_to_be_checked()
+        expect(page.locator("#cleanupMiKTeX")).to_be_hidden()
         page.locator('[data-tab="markitdown"]').focus()
         page.keyboard.press("Tab")
         expect(page.locator('[data-tab="pandoc"]')).to_be_focused()

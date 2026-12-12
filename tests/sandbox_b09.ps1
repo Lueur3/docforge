@@ -179,12 +179,14 @@ try {
  $report.script_sha256=Digest $PSCommandPath
  $visible='document.querySelector("#cleanupMiKTeX").closest("label").getClientRects().length > 0'
  $null=Eval 'document.querySelector("#btnIntegration").onclick()'
+ $null=Eval 'document.querySelector("#removal").open=true'
  Check 'no MiKTeX choice without receipt' (!(Eval $visible))
- $null=Eval 'document.querySelector("#modalIntegration").close()'
+ $null=Eval 'document.querySelector("#navTabs button").click()'
  $privateTeX=Fixture 'miktex' $b $data
  $null=Eval 'document.querySelector("#btnIntegration").onclick()'
+ $null=Eval 'document.querySelector("#removal").open=true'
  Check 'verified MiKTeX offered and unchecked' ((Eval $visible) -and !(Eval 'document.querySelector("#cleanupMiKTeX").checked'))
- $null=Eval 'document.querySelector("#modalIntegration").close()'
+ $null=Eval 'document.querySelector("#navTabs button").click()'
  $response=Eval 'window.pywebview.api.set_windows_integration(true,true)'
  Check 'portable integration enabled' ($response.status -eq 'ok')
  $payload=Fixture 'ffmpeg' $b $data

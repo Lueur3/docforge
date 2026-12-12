@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from docforge.core import components
+from docforge.core import components, winintegration
 
 HELPER=Path(__file__).resolve().parents[1]/'docforge/resources/cleanup.ps1'
 PS=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -29,6 +29,16 @@ class CleanupTests(unittest.TestCase):
         report=json.loads(self.report.read_text(encoding='utf-8-sig'))
         self.assertEqual(report['success'],ok,report)
         return report
+
+    def test_register_portable_copy_with_spaces(self):
+        app = self.root / "Копия DocForge"
+        app.mkdir()
+        with patch.object(winintegration, "app_dir", return_value=app), \
+             patch.dict(os.environ, {"DOCFORGE_DATA": str(self.data), "TEMP": str(self.root)}):
+            winintegration.register_cleanup_owner()
+        owner = json.loads((app / ".docforge-owner.json").read_text(encoding="utf-8-sig"))
+        self.assertEqual(Path(owner["application"]), app)
+        self.assertIn(str(self.data), owner["profiles"])
 
     def install(self,name='ffmpeg'):
         entry=self.data/'components'/name/'tool.exe'

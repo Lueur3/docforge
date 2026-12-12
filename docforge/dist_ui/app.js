@@ -15,7 +15,9 @@
     highlightStyles: [],
     presets: {},
     builtinPresetNames: [],
-    components: {},
+    components: {checking: true},
+    checkError: '',
+    closing: false,
     installation: {active: false, status: 'idle'},
     installStarting: false,
     installCancelling: false,
@@ -83,7 +85,8 @@
     renderPresets();
     updateRecentMenus();
     for (const tab of Object.keys(forms)) renderSources(tab);
-    updateComponentsBadge();
+    renderComponents();
+    renderInstallation();
     applyTheme(state.theme);
 
     if (dom.btnToggleLogArrow) {
@@ -113,6 +116,8 @@
       markitdown: document.getElementById('pane-markitdown'),
       pandoc: document.getElementById('pane-pandoc'),
       images: document.getElementById('pane-images'),
+      components: document.getElementById('pane-components'),
+      integration: document.getElementById('pane-integration'),
     },
     appVersion: document.getElementById('appVersion'),
     langBtn: document.getElementById('langBtn'),
@@ -192,19 +197,11 @@
     btnConflictOverwrite: document.getElementById('btnConflictOverwrite'),
     btnConflictRename: document.getElementById('btnConflictRename'),
 
-    modalComponents: document.getElementById('modalComponents'),
-    btnCloseComponents: document.getElementById('btnCloseComponents'),
-    btnDismissComponents: document.getElementById('btnDismissComponents'),
+    btnCheckComponents: document.getElementById('btnCheckComponents'),
     btnCancelInstall: document.getElementById('btnCancelInstall'),
-    badgeCore: document.getElementById('badgeCore'),
-    badgeFfmpeg: document.getElementById('badgeFfmpeg'),
-    badgeMiktex: document.getElementById('badgeMiktex'),
-    badgeChromium: document.getElementById('badgeChromium'),
     setupProgressBox: document.getElementById('setupProgressBox'),
     setupStatusText: document.getElementById('setupStatusText'),
 
-    modalIntegration: document.getElementById('modalIntegration'),
-    btnCloseIntegration: document.getElementById('btnCloseIntegration'),
     btnDismissIntegration: document.getElementById('btnDismissIntegration'),
     btnApplyIntegration: document.getElementById('btnApplyIntegration'),
     chkContextMenu: document.getElementById('chkContextMenu'),
@@ -236,7 +233,7 @@
       state.presets = data.presets || {};
       state.builtinPresetNames = data.builtin_preset_names || [];
       state.recent = data.recent || { markitdown: [], pandoc: [], images: [] };
-      state.components = data.components || {};
+      state.components = data.components || {checking: true};
       state.platform = data.platform || 'win32';
       state.logFile = data.log_file || '';
 
@@ -473,34 +470,62 @@
     document.getElementById('panOptionsNote').textContent = note;
   }
 
+  function serviceStatus(id, message, kind = '') {
+    const label = document.getElementById(id);
+    label.textContent = message;
+    label.title = message;
+    label.previousElementSibling.className = 'status-dot ' + kind;
+  }
+
   function updateComponentsBadge() {
     const c = state.components;
-    for (const button of document.querySelectorAll('.component-install')) {
-      const option = c.install_options?.[button.dataset.component];
-      button.disabled = !!c.checking || state.installStarting || state.installation.active || !option?.available;
-      button.title = t(option?.reason || '');
-    }
-    const ready = !!c.core && !c.checking;
+    const busy = state.installStarting || state.installation.active;
+    const checking = c.checking && !state.checkError;
+    const ready = !!c.core && !checking && !state.checkError;
     dom.componentsIndicator.className = 'status-indicator' + (ready ? ' ready' : '');
-    if (c.checking) {
-      for (const badge of [dom.badgeCore, dom.badgeFfmpeg, dom.badgeMiktex, dom.badgeChromium]) {
-        badge.className = 'badge';
-        badge.textContent = t('Checking...');
-      }
-      return;
+    dom.btnCheckComponents.disabled = !!checking || busy;
+    dom.btnCheckComponents.classList.toggle('hidden', !!state.installation.active);
+    const message = busy ? 'Installing component...' : checking ? 'Checking local operations...'
+      : ready ? 'Conversion core ready' : 'Check the conversion core';
+    serviceStatus('componentsCheckStatus', state.checkError || t(message),
+      busy || checking ? 'active' : ready ? 'success' : 'warning');
+
+    for (const button of document.querySelectorAll('.component-install')) {
+      const name = button.dataset.component;
+      const option = c.install_options?.[name];
+      const show = !checking && !state.checkError && !c[name] && option?.available;
+      button.classList.toggle('hidden', !show);
+      button.disabled = !show || busy || !!state.runningTab || state.starting;
+      const label = {ffmpeg: 'Install ffmpeg', chromium: 'Install Chromium', miktex: 'Install separate MiKTeX'};
+      button.setAttribute('aria-label', t(label[name]));
+      button.title = t(state.runningTab ? 'Wait for the conversion to finish before installing components.' : label[name]);
+      button.previousElementSibling.classList.toggle('hidden', !!show);
     }
+  }
 
+  function renderComponents() {
+    const c = state.components;
     const details = c.details || {};
-    const core = ['markitdown', 'pandoc', 'pymupdf'].map(name => details[name]).filter(Boolean);
-    setComponentBadge(dom.badgeCore, c.core, core.some(item => item.status === 'broken'));
-    setComponentBadge(dom.badgeFfmpeg, c.ffmpeg, details.ffmpeg?.status === 'broken');
-    setComponentBadge(dom.badgeMiktex, c.miktex, details.miktex?.status === 'broken');
-    setComponentBadge(dom.badgeChromium, c.chromium, details.chromium?.status === 'broken');
-    renderComponentDetails('componentCoreDetails', core);
-    renderComponentDetails('componentFfmpegDetails', [details.ffmpeg]);
-    renderComponentDetails('componentMiktexDetails', [details.miktex]);
-    renderComponentDetails('componentChromiumDetails', [details.chromium]);
-
+    const groups = {
+      Core: ['markitdown', 'pandoc', 'pymupdf'],
+      Chromium: ['chromium'], Miktex: ['miktex'], Ffmpeg: ['ffmpeg'],
+    };
+    for (const [group, names] of Object.entries(groups)) {
+      const items = names.map(name => details[name]).filter(Boolean);
+      const badge = document.getElementById('badge' + group);
+      const ready = c[group.toLowerCase()];
+      const bundled = group === 'Core' && items.every(item => item.ownership === 'bundled');
+      const broken = items.some(item => item.status === 'broken');
+      badge.className = 'badge';
+      if (state.checkError || c.checking) {
+        badge.textContent = t(state.checkError ? 'Check failed' : 'Checking...');
+      } else {
+        badge.classList.add(ready ? 'success' : 'warning');
+        badge.textContent = t(ready ? (bundled ? 'Built in' : 'Ready') : (broken ? 'Needs attention' : 'Not found'));
+      }
+      renderComponentDetails('component' + group + 'Details', items);
+    }
+    updateComponentsBadge();
   }
 
   function renderComponentDetails(id, items) {
@@ -509,35 +534,32 @@
     const owners = {bundled: 'Included with DocForge', managed: 'Installed by DocForge',
       system: 'Existing shared installation', unknown: 'Ownership not confirmed'};
     const statuses = {ready: 'Ready', missing: 'Not found', broken: 'Needs attention', checking: 'Checking...'};
-    for (const item of items.filter(Boolean)) {
-      const entry = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = `${item.id}: ${t(statuses[item.status])} · ${t(owners[item.ownership])}`;
-      entry.append(summary);
+    for (const item of items) {
+      const entry = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = [item.id, item.version, t(statuses[item.status])].filter(Boolean).join(' · ');
+      entry.append(title);
       const option = state.components.install_options?.[item.id];
-      for (const value of [item.version, item.path, item.source, option?.source, option?.destination, option?.reason]) {
+      const lines = [
+        [null, item.status === 'ready' || item.status === 'broken' ? t(owners[item.ownership]) : ''],
+        ['Location', item.path], ['Source', t(item.source)],
+      ];
+      if (option && item.status !== 'ready') {
+        lines.push(['Download', option.source], ['Install to', option.destination], [null, t(option.reason)]);
+      }
+      for (const [label, value] of lines) {
         if (!value) continue;
         const line = document.createElement('div');
-        line.textContent = t(value);
+        line.textContent = label ? t(label) + ': ' + value : value;
         entry.append(line);
       }
-      container.append(entry);
       if (item.detail) {
         const error = document.createElement('div');
         error.className = 'component-error';
         error.textContent = t(item.detail);
-        container.append(error);
+        entry.append(error);
       }
-    }
-  }
-
-  function setComponentBadge(el, ok, broken = false) {
-    if (ok) {
-      el.className = 'badge success';
-      el.textContent = t('Ready');
-    } else {
-      el.className = 'badge warning';
-      el.textContent = t(broken ? 'Needs attention' : 'Not found');
+      container.append(entry);
     }
   }
 
@@ -651,6 +673,8 @@
       markitdown: 'Convert to Markdown',
       pandoc: 'Conversion',
       images: 'Image extraction',
+      components: 'Components',
+      integration: 'Windows integration',
     };
     closeRecentMenus();
     if (state.activeTab !== tabId || state.showingQueue !== showQueue) {
@@ -659,6 +683,10 @@
     state.showingQueue = showQueue;
     dom.queue.classList.toggle('hidden', !showQueue);
     state.activeTab = tabId;
+    dom.statusCard.classList.toggle('hidden', !forms[tabId]);
+    document.querySelector('.footer-right').classList.toggle('hidden', !forms[tabId]);
+    document.getElementById('componentActions').classList.toggle('hidden', tabId !== 'components');
+    document.getElementById('integrationActions').classList.toggle('hidden', tabId !== 'integration');
     dom.pageTitle.dataset.i18n = showQueue ? 'Document processing' : titles[tabId];
     dom.pageTitle.textContent = t(dom.pageTitle.dataset.i18n);
     document.querySelectorAll('.nav-tab').forEach((btn) => {
@@ -805,6 +833,7 @@
 
   async function startConversion(conflictMode = 'ask') {
     const tab = state.activeTab;
+    if (!forms[tab]) return;
     const revision = forms[tab].revision;
     const tState = state.tabs[tab];
 
@@ -924,6 +953,8 @@
 
   function renderBatchButtons() {
     document.body.classList.toggle('converting', !!state.runningTab);
+    updateComponentsBadge();
+    renderIntegration();
     const result = state.queue?.result;
     const finished = state.showingQueue && !!result;
     dom.btnShowQueue.classList.toggle('hidden', !state.queue || state.showingQueue);
@@ -1247,58 +1278,49 @@
   };
   dom.btnShowQueue.onclick = () => switchTab(state.queue.tab, true);
 
-  // Components Modal
-  dom.btnComponents.onclick = async () => {
-    dom.modalComponents.showModal();
-    renderInstallation();
-    await refreshComponents();
-  };
-
+  // Components
   let componentsCheck = null;
   function refreshComponents() {
-    if (componentsCheck) return componentsCheck;
-    componentsCheck = (async () => {
-    const status = document.getElementById('componentsCheckStatus');
-    const button = document.getElementById('btnCheckComponents');
-    button.disabled = true;
-    status.textContent = t('Checking local operations...');
+    if (componentsCheck || state.installation.active || state.installStarting || state.closing) return componentsCheck;
+    state.checkError = '';
     state.components = {...state.components, checking: true};
-    updateComponentsBadge();
-    try {
-      state.components = await window.pywebview.api.check_components();
-      state.installation = state.components.installation || {active: false, status: 'idle'};
-      updateComponentsBadge();
+    renderComponents();
+    componentsCheck = window.pywebview.api.check_components().then(data => {
+      state.components = data;
+      state.installation = data.installation || {active: false, status: 'idle'};
       renderInstallation();
       if (state.installation.active) pollInstallation();
-      status.textContent = t(state.installation.active ? 'Installation is running. You can close this dialog.' : 'Check complete. Expand a component for its version and location.');
-    } catch (error) {
-      status.textContent = String(error);
-    } finally {
-      button.disabled = !!state.installation.active;
+    }).catch(error => {
+      state.checkError = String(error);
+    }).finally(() => {
       componentsCheck = null;
-    }
-    })();
+      renderComponents();
+    });
     return componentsCheck;
   }
-  document.getElementById('btnCheckComponents').onclick = refreshComponents;
 
-  dom.btnCloseComponents.onclick = () => dom.modalComponents.close();
-  dom.btnDismissComponents.onclick = () => dom.modalComponents.close();
+  dom.btnCheckComponents.onclick = refreshComponents;
+  dom.btnComponents.onclick = () => {
+    switchTab('components');
+    renderInstallation();
+    return refreshComponents();
+  };
 
   function renderInstallation() {
     const install = state.installation;
     const selectedButton = document.querySelector(`.component-install[data-component="${install.component}"]`);
-    if (selectedButton) selectedButton.after(dom.setupProgressBox);
+    const row = selectedButton?.closest('.component-item');
+    if (row && dom.setupProgressBox.parentElement !== row) row.append(dom.setupProgressBox);
     dom.setupProgressBox.classList.toggle('hidden', install.status === 'idle');
     document.getElementById('setupProgressBar').classList.toggle('hidden', !install.active);
     dom.setupStatusText.textContent = `${install.component || ''}: ${state.installCancelling ? t('Cancelling installation...') : (install.message || '')}`;
     document.getElementById('setupErrorText').textContent = install.error || '';
     dom.btnCancelInstall.classList.toggle('hidden', !install.active);
     dom.btnCancelInstall.disabled = state.installCancelling;
-    document.getElementById('btnCheckComponents').disabled = !!install.active || !!state.components.checking;
+    renderIntegration();
     updateComponentsBadge();
     const phase = `${install.component}:${install.status}`;
-    if (dom.modalComponents.open && phase !== dom.setupProgressBox.dataset.phase && install.status !== 'idle') {
+    if (state.activeTab === 'components' && phase !== dom.setupProgressBox.dataset.phase && install.status !== 'idle') {
       dom.setupProgressBox.scrollIntoView({block: 'nearest'});
     }
     dom.setupProgressBox.dataset.phase = phase;
@@ -1306,7 +1328,7 @@
 
   let installationPoll = null;
   function pollInstallation() {
-    if (installationPoll) return;
+    if (installationPoll || state.closing) return;
     installationPoll = setTimeout(async () => {
       installationPoll = null;
       try {
@@ -1327,6 +1349,7 @@
   for (const button of document.querySelectorAll('.component-install')) {
     button.onclick = async () => {
       state.installStarting = true;
+      renderIntegration();
       updateComponentsBadge();
       try {
         const result = await window.pywebview.api.install_component(button.dataset.component);
@@ -1337,7 +1360,7 @@
           pollInstallation();
         }
       } catch (error) {
-        state.installation = {status: 'error', active: false, error: String(error)};
+        state.installation = {status: 'error', active: false, component: button.dataset.component, error: String(error)};
       } finally {
         state.installStarting = false;
         renderInstallation();
@@ -1352,47 +1375,86 @@
     pollInstallation();
   };
 
-  // Integration Modal
-  dom.btnIntegration.onclick = async () => {
-    const integration = await window.pywebview.api.get_windows_integration();
-    dom.chkContextMenu.checked = !!integration.context_menu;
-    dom.chkSendTo.checked = !!integration.sendto;
-    document.getElementById('cleanupData').checked = false;
-    document.getElementById('cleanupMiKTeX').checked = false;
-    document.getElementById('cleanupMiKTeX').closest('label').style.display =
-      integration.can_remove_miktex ? '' : 'none';
-    dom.modalIntegration.showModal();
+  // Explorer options are staged until Apply. Cleanup is always a separate action.
+  let integration = null;
+  let integrationRequest = null;
+  const removal = document.getElementById('removal');
+  const cleanupData = document.getElementById('cleanupData');
+  const cleanupMiKTeX = document.getElementById('cleanupMiKTeX');
+  const prepareRemoval = document.getElementById('btnPrepareRemoval');
+  const integrationError = document.getElementById('integrationError');
+
+  function renderIntegration() {
+    const busy = !!integrationRequest;
+    const dirty = integration && (dom.chkContextMenu.checked !== integration.context_menu ||
+      dom.chkSendTo.checked !== integration.sendto);
+    dom.chkContextMenu.disabled = dom.chkSendTo.disabled = busy || !integration;
+    dom.btnApplyIntegration.disabled = dom.btnDismissIntegration.disabled = busy || !dirty;
+    prepareRemoval.disabled = busy || !integration || !!state.runningTab || state.installStarting || state.installation.active;
+    cleanupData.disabled = cleanupMiKTeX.disabled = busy || !integration;
+    document.getElementById('removalNote').textContent = !integration ? '' : t(integration.can_cleanup_data
+      ? 'Prepare for removal closes this copy, removes its Explorer shortcuts and verified private components. Unknown files are kept.'
+      : 'When running from source, only Explorer shortcuts are removed.');
+    const message = busy ? 'Please wait...' : integrationError.textContent ? 'Integration error'
+      : dirty ? 'Unsaved changes' : 'Current user';
+    serviceStatus('integrationStatus', t(message), busy ? 'active' : integrationError.textContent ? 'error' : dirty ? 'warning' : '');
+  }
+
+  function resetIntegration() {
+    dom.chkContextMenu.checked = !!integration?.context_menu;
+    dom.chkSendTo.checked = !!integration?.sendto;
+    renderIntegration();
+  }
+
+  function requestIntegration(action) {
+    if (integrationRequest || state.closing) return integrationRequest;
+    integrationError.textContent = '';
+    integrationRequest = action().then(async result => {
+      if (result.status === 'preparing') {
+        await window.pywebview.api.on_closing();
+      } else if (result.status === 'error') {
+        integrationError.textContent = result.message;
+      } else {
+        integration = {...integration, ...result};
+        cleanupData.closest('label').classList.toggle('hidden', !integration.can_cleanup_data);
+        cleanupMiKTeX.closest('label').classList.toggle('hidden', !integration.can_remove_miktex);
+        resetIntegration();
+      }
+    }).catch(error => {
+      integrationError.textContent = String(error);
+    }).finally(() => {
+      integrationRequest = null;
+      renderIntegration();
+      if (state.activeTab === 'integration' && integrationError.textContent) {
+        integrationError.scrollIntoView({block: 'nearest'});
+      }
+    });
+    renderIntegration();
+    return integrationRequest;
+  }
+
+  dom.btnIntegration.onclick = () => {
+    if (state.activeTab === 'integration' && integration) return;
+    switchTab('integration');
+    removal.open = false;
+    cleanupData.checked = cleanupMiKTeX.checked = false;
+    if (integrationRequest) return integrationRequest;
+    integration = null;
+    resetIntegration();
+    return requestIntegration(() => window.pywebview.api.get_windows_integration());
   };
+  dom.chkContextMenu.onchange = dom.chkSendTo.onchange = renderIntegration;
+  dom.btnDismissIntegration.onclick = resetIntegration;
+  dom.btnApplyIntegration.onclick = () => requestIntegration(() =>
+    window.pywebview.api.set_windows_integration(dom.chkContextMenu.checked, dom.chkSendTo.checked));
 
-  document.getElementById('btnPrepareRemoval').onclick = async () => {
-    if (!confirm(t('Start cleanup with the selected options?') + '\n' +
-                 t('Cleanup report') + ' — %TEMP%\\DocForge-cleanup-*.json')) return;
-    const res = await window.pywebview.api.prepare_removal(
-      document.getElementById('cleanupData').checked,
-      document.getElementById('cleanupMiKTeX').checked);
-    if (res.status === 'preparing') {
-      await window.pywebview.api.on_closing();
-      return;
-    }
-    if (res.status === 'ok') {
-      dom.chkContextMenu.checked = res.context_menu;
-      dom.chkSendTo.checked = res.sendto;
-    } else { alert(res.message); }
-  };
-
-  dom.btnCloseIntegration.onclick = () => dom.modalIntegration.close();
-  dom.btnDismissIntegration.onclick = () => dom.modalIntegration.close();
-
-  dom.btnApplyIntegration.onclick = async () => {
-    const res = await window.pywebview.api.set_windows_integration(
-      dom.chkContextMenu.checked,
-      dom.chkSendTo.checked
-    );
-    if (res && res.status === 'ok') {
-      dom.modalIntegration.close();
-    } else if (res && res.message) {
-      alert(res.message);
-    }
+  prepareRemoval.onclick = () => {
+    const prompt = integration.can_cleanup_data
+      ? t('Start cleanup with the selected options?') + '\n' + t('Cleanup report') + ' — %TEMP%\\DocForge-cleanup-*.json'
+      : t('Remove Explorer shortcuts for this copy?');
+    if (!confirm(prompt)) return;
+    return requestIntegration(() =>
+      window.pywebview.api.prepare_removal(cleanupData.checked, cleanupMiKTeX.checked));
   };
 
   // Preset dialog enter key
@@ -1404,7 +1466,7 @@
   });
 
   // Close modals on backdrop click
-  [dom.modalConflict, dom.modalComponents, dom.modalIntegration, dom.modalSavePreset].forEach((modal) => {
+  [dom.modalConflict, dom.modalSavePreset].forEach((modal) => {
     if (modal) {
       modal.addEventListener('click', (e) => {
         if (e.target === modal) modal.close();
@@ -1423,6 +1485,7 @@
       closeRecentMenus();
     }
 
+    if (!forms[state.activeTab]) return;
     if (isCtrlOrMeta && isKeyO) {
       if (document.querySelector('dialog[open]')) return;
       e.preventDefault();
@@ -1463,6 +1526,12 @@
   // -------------------------------------------------- Pywebview Callbacks API
 
   window.docforge = {
+    prepareClose: async () => {
+      state.closing = true;
+      clearTimeout(installationPoll);
+      await Promise.allSettled([componentsCheck, integrationRequest]);
+    },
+
     onBatchStarted: plan => {
       state.runningTab = plan.tab;
       displayQueue(plan);
@@ -1503,8 +1572,9 @@
     onCompleted: finishQueue,
 
     onIncomingFiles: ({ paths, tab }) => {
-      switchTab(tab || state.activeTab, false);
-      setInputs(tab || state.activeTab, paths);
+      const target = tab || (forms[state.activeTab] ? state.activeTab : 'markitdown');
+      switchTab(target, false);
+      setInputs(target, paths);
     },
     onIncomingFilesAvailable: receiveIncomingFiles,
 

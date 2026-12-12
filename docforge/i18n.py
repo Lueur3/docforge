@@ -350,7 +350,37 @@ RU: dict[str, str] = {
         "Сохранить их рядом под свободными именами или перезаписать?",
     "Save alongside": "Сохранить рядом",
 
-    # --- components dialog -------------------------------------------------
+    # --- components and integration ----------------------------------------
+    "The conversion core is included. Additional components can be installed separately.":
+        "Ядро входит в DocForge. Дополнительные компоненты можно установить по отдельности.",
+    "Conversion core": "Ядро конвертации",
+    "MarkItDown, Pandoc and PyMuPDF": "MarkItDown, Pandoc и PyMuPDF",
+    "PDF output with HTML and CSS styling": "Создание PDF с вёрсткой HTML и CSS",
+    "PDF via LaTeX, including formulas": "PDF через LaTeX, в том числе с формулами",
+    "Audio processing in MarkItDown": "Обработка аудио в MarkItDown",
+    "Installing component...": "Установка компонента…",
+    "Conversion core ready": "Ядро готово к работе",
+    "Check the conversion core": "Проверьте ядро конвертации",
+    "Check failed": "Сбой проверки",
+    "Built in": "Встроено",
+    "Source": "Источник",
+    "Location": "Расположение",
+    "Download": "Загрузка",
+    "Install to": "Папка установки",
+    "Windows integration": "Интеграция с Windows",
+    "Explorer shortcuts are available only to the current user. No administrator rights are needed.":
+        "Ярлыки Проводника доступны только текущему пользователю. Права администратора не нужны.",
+    "Explorer context menu": "Контекстное меню Проводника",
+    "Right-click a file to open it in DocForge.": "Открывать файл в DocForge по правому клику.",
+    "Send to menu": "Меню «Отправить»",
+    "Send multiple files to one DocForge window.": "Передавать несколько файлов в одно окно DocForge.",
+    "Removal options": "Подготовка к удалению",
+    "When running from source, only Explorer shortcuts are removed.":
+        "При запуске из исходников удаляются только ярлыки Проводника.",
+    "Remove Explorer shortcuts for this copy?": "Удалить ярлыки Проводника этой копии?",
+    "Please wait...": "Подождите…",
+    "Unsaved changes": "Есть несохранённые изменения",
+    "Current user": "Текущий пользователь",
     "DocForge — components": "DocForge — компоненты",
     "ffmpeg — audio and video in the MarkItDown tab":
         "ffmpeg — аудио и видео во вкладке MarkItDown",
@@ -403,8 +433,8 @@ RU: dict[str, str] = {
     "cancelled by the user": "отменено пользователем",
 
     # --- engine errors (core/pandoc.py) ------------------------------------
-    "the Chromium engine is not installed — install it from the Components dialog":
-        "движок Chromium не установлен — установите его в диалоге «Компоненты»",
+    "the Chromium engine is not installed — install it under Components":
+        "движок Chromium не установлен — установите его в разделе «Компоненты»",
     "PDF output needs a LaTeX engine — install MiKTeX (https://miktex.org), "
     "the app will find it automatically":
         "для вывода в PDF нужен LaTeX-движок — установите MiKTeX "

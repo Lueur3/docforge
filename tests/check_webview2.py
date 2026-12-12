@@ -426,6 +426,10 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         if not first_session and pdf_options and latex_bin is not None:
             from webview2_pdf_options import check_latex_options
             result["latex_options"] = check_latex_options(page, run)
+        if not first_session and interface:
+            page.locator("#btnComponents").click()
+            page.wait_for_function("() => document.querySelector('#btnCheckComponents').disabled")
+            result["close_during_component_check"] = True
         return result
 
 
@@ -541,6 +545,17 @@ def main() -> int:
         report["normal_launch"]["exit_code"] = app.exit_code
         if app.exit_code != 0:
             raise RuntimeError("Normal startup returned a nonzero exit code")
+        owner_file = args.exe.resolve().parent / ".docforge-owner.json"
+        owner = json.loads(owner_file.read_text(encoding="utf-8-sig"))
+        for folder in (run, normal):
+            if str(folder / "data") not in owner["profiles"]:
+                raise RuntimeError("Portable cleanup profile was not registered")
+            log_text = (folder / "data/logs/docforge.log").read_text(encoding="utf-8")
+            for message in ("Cannot register cleanup ownership", "ObjectDisposedException",
+                            "Timed out waiting for the UI", "Could not finish pending UI requests"):
+                if message in log_text:
+                    raise RuntimeError(f"Startup or close failure in {folder}: {message}")
+        report["portable_profiles_registered"] = True
         report["success"] = True
     except Exception:
         report["error"] = traceback.format_exc()

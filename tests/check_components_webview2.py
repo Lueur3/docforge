@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pymupdf
+import playwright
 from playwright.sync_api import expect, sync_playwright
 
 from check_webview2 import (DesktopApp, cdp_ready, digest, snapshot_windows_integration,
@@ -27,32 +28,39 @@ def receipt(run: Path, name: str, entry: Path, version: str, source: str, applic
 
 
 def browser_copy(cache: Path, run: Path, application: Path) -> Path:
-    executable = next(cache.glob("chromium-*/chrome-win64/chrome.exe"))
-    revision = executable.parents[1]
+    descriptor = Path(playwright.__file__).parent / "driver/package/browsers.json"
+    browsers = json.loads(descriptor.read_text(encoding="utf-8"))["browsers"]
+    chrome = next(item for item in browsers if item["name"] == "chromium")
+    revision = cache / f"chromium-{chrome['revision']}"
+    executable = revision / "chrome-win64/chrome.exe"
+    if not executable.is_file():
+        raise FileNotFoundError(f"Playwright requires Chromium {chrome['browserVersion']} at {executable}")
     target = run / "data/components/chromium" / revision.name
     shutil.copytree(revision, target, dirs_exist_ok=True)
     own = target / executable.relative_to(revision)
-    receipt(run, "chromium", own, "159.0.8154.6", "https://cdn.playwright.dev/", application)
+    receipt(run, "chromium", own, chrome["browserVersion"], "https://cdn.playwright.dev/", application)
     return own
 
 
 def check(page) -> dict:
     page.locator("#btnComponents").click()
-    expect(page.locator("#modalComponents")).to_be_visible()
+    expect(page.locator("#pane-components")).to_be_visible()
     page.wait_for_function("() => !document.querySelector('#btnCheckComponents').disabled", timeout=90000)
     result = page.evaluate("() => window.pywebview.api.get_initial_state()")['components']
     assert not result.get("checking"), result
-    # All six details are reachable; status and provenance are visible, paths expandable.
-    assert page.locator("#modalComponents details").count() == 6
-    for item in page.locator("#modalComponents details").all():
+    # Three core tools share one row. All six diagnostics must be accessible.
+    expect(page.locator("#pane-components details")).to_have_count(4)
+    for item in page.locator("#pane-components details").all():
         if not item.evaluate("e => e.open"):
             item.locator("summary").click()
-    assert page.locator("#modalComponents").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+    expect(page.locator(".component-meta > div:visible")).to_have_count(6)
+    for name, info in result["details"].items():
+        entry = page.locator(".component-meta > div").filter(has=page.locator("strong", has_text=name))
+        for key in ("path", "version"):
+            if info[key]:
+                expect(entry).to_contain_text(info[key])
+    assert page.locator("#pane-components").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
     return result
-
-
-def close_modal(page):
-    page.locator("#btnDismissComponents").click()
 
 
 def convert(page, source: Path, target: Path, fmt="pdf", *, success=True, tab="pandoc"):
@@ -150,7 +158,6 @@ def main():
             for name in ("pandoc", "markitdown", "pymupdf"):
                 assert status["details"][name]["ownership"] == "bundled", status["details"][name]
             page.screenshot(path=str(owned / ("components-restart.png" if restart else "components-en-dark.png")))
-            close_modal(page)
             convert(page, fixture, owned / ("restart.pdf" if restart else "owned.pdf"))
             if not restart:
                 # Simulate missing bundled model without touching source/installed copies.
@@ -160,13 +167,11 @@ def main():
                 try:
                     damaged = check(page)
                     assert damaged["details"]["markitdown"]["status"] == "broken" and not damaged["core"]
-                    close_modal(page)
                     convert(page, fixture, owned / "missing-model.md", tab="markitdown", success=False)
                 finally:
                     hidden.rename(model)
                 restored = check(page)
                 assert restored["core"]
-                close_modal(page)
                 convert(page, fixture, owned / "restored-model.md", tab="markitdown")
                 node = exe.parent / "_internal/playwright/driver/node.exe"
                 hidden = node.with_suffix(".b06-hidden")
@@ -174,18 +179,15 @@ def main():
                 try:
                     damaged = check(page)
                     assert damaged["details"]["chromium"]["status"] == "broken" and not damaged["chromium"]
-                    close_modal(page)
                     convert(page, fixture, owned / "missing-driver.pdf", success=False)
                 finally:
                     hidden.rename(node)
                 assert check(page)["chromium"]
-                close_modal(page)
                 page.locator("#langBtn").click()
                 page.locator('[data-lang="ru"]').click()
                 page.locator('[data-set-theme="light"]').click()
                 check(page)
                 page.screenshot(path=str(owned / "components-ru-light.png"), animations="disabled")
-                close_modal(page)
             return {"case": "owned-restart" if restart else "owned-model-driver-recovery", "components": status}
 
         if not args.only_recovery:
@@ -206,7 +208,7 @@ def main():
             def latex_cycle(page, app, restart=False):
                 status = check(page)
                 assert status["miktex"] and status["details"]["miktex"]["ownership"] == "system", status
-                close_modal(page)
+                page.locator('[data-tab="pandoc"]').click()
                 if not page.locator("#panSettingsCard").evaluate("e => e.classList.contains('open')"):
                     page.locator("#panSettingsToggle").click()
                 page.locator("#panFormatSelect").select_option("pdf")
@@ -235,7 +237,6 @@ def main():
             assert status["details"]["pandoc"]["ownership"] == "system"
             assert status["details"]["chromium"]["ownership"] == "unknown"
             assert not (external / "data/components/chromium/docforge-install.json").exists()
-            close_modal(page)
             convert(page, fixture, external / ("restart.pdf" if restart else "external.pdf"))
             return {"case": "external-restart" if restart else "external", "components": status}
 
@@ -252,7 +253,6 @@ def main():
                 missing = check(page)
                 assert missing["details"]["pandoc"]["status"] == "missing" and not missing["core"]
                 assert missing["details"]["chromium"]["status"] == "missing"
-                close_modal(page)
                 convert(page, fixture, recovery / "missing.html", fmt="html", success=False)
                 binary = recovery / "data/components/pandoc/pandoc.exe"
                 binary.parent.mkdir(parents=True)
@@ -267,7 +267,6 @@ def main():
                 assert broken["details"]["chromium"]["status"] == "broken" and not broken["chromium"]
                 assert broken["details"]["chromium"]["ownership"] == "unknown"
                 page.screenshot(path=str(recovery / "broken.png"), animations="disabled")
-                close_modal(page)
                 convert(page, fixture, recovery / "broken.html", fmt="html", success=False)
                 convert(page, fixture, recovery / "broken.pdf", success=False)
                 shutil.copy2(args.pandoc, binary)
@@ -277,7 +276,6 @@ def main():
             assert status["core"] and status["chromium"], status
             assert status["details"]["pandoc"]["ownership"] == "managed"
             assert status["details"]["chromium"]["ownership"] == "managed"
-            close_modal(page)
             convert(page, fixture, recovery / (f"restart-{restart}.pdf" if restart else "recovered.pdf"))
             return {"case": "recovery-restart" if restart else "missing-broken-recovery", "components": status}
 

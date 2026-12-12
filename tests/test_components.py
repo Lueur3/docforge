@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -65,6 +66,29 @@ class ComponentTests(unittest.TestCase):
         with patch.object(components, "check_components", side_effect=AssertionError("unexpected probe")):
             self.assertTrue(api.get_initial_state()["components"]["checking"])
         api.shutdown()
+
+    def test_close_waits_for_frontend_to_receive_probe_result(self):
+        from docforge.api import Api
+        pending = threading.Event()
+        destroyed = threading.Event()
+        callbacks = []
+
+        class Window:
+            def evaluate_js(self, code, callback):
+                callbacks.append(callback)
+                pending.set()
+
+            def destroy(self):
+                destroyed.set()
+
+        api = Api()
+        api.set_window(Window())
+        api.take_incoming_files()
+        self.assertFalse(api.on_closing())
+        self.assertTrue(pending.wait(2))
+        self.assertFalse(destroyed.is_set())
+        callbacks[0](None)
+        self.assertTrue(destroyed.wait(2))
 
     def test_frozen_package_version_uses_normalized_distribution_name(self):
         manifest = self.root / "build-manifest.json"

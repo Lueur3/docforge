@@ -198,7 +198,7 @@ def _convert_via_chromium(input_path: str, output_path: str, opts: PandocOptions
     if not chromium.available():
         log.warning("Pandoc: Chromium/Playwright не установлен")
         raise PandocError(tr(
-            "the Chromium engine is not installed — install it from the Components dialog"
+            "the Chromium engine is not installed — install it under Components"
         ))
 
     tmp_html = None

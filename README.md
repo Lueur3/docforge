@@ -59,11 +59,15 @@ PyMuPDF extracts embedded raster images from PDFs. Whole pages and vector diagra
 - Select an output folder. Results inherit the source names. Resolve conflicts once per batch with **Save alongside** (`name-2`), **Overwrite** or **Cancel**. Jobs that would overwrite an input are skipped. Change the output path for those jobs.
 - Files run in parallel, with one PDF at a time. **Cancel** stops queued jobs and interrupts tracked external processes. Work already in progress may take time to finish. Check for partial output on disk.
 
-### Queue in the new interface
+### New interface in this branch
 
 When running this branch from source, use **Files** to add documents to a batch. The cross removes a document from the list and leaves it on disk. The clock opens recent files. Release 2.0.0 uses **Browse** and **▾** for file selection.
 
 Once processing starts, each row shows the document's status and the output name after conflict resolution. A single file without measurable progress shows a waiting indicator. If some documents fail or are skipped, click a successful output name to open it. Check **Details** for errors. Select **Back** to return to the form. **Results** reopens the most recent list until you start another conversion or close the app.
+
+**Components** and **Integration** open in the main window. Select your tool in the sidebar to return to the same files and options. You can switch sections during installation. Return to **Components** to cancel it.
+
+Under **Integration**, select your Explorer shortcuts and click **Apply**. **Cancel** discards unsaved changes. In the packaged app, expand **Removal options** to choose what to clean up separately. When running from source, **Prepare for removal** removes only this copy’s Explorer shortcuts.
 
 ## Components
 
