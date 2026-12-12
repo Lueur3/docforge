@@ -1,7 +1,9 @@
 # DocForge v2.0.0
 
-DocForge 2.0 uses Microsoft Edge WebView2 for its desktop interface. The Windows
-x64 build includes Python, Pandoc, MarkItDown and PyMuPDF.
+DocForge 2.0 replaces the Qt interface with Microsoft Edge WebView2. Use Windows
+10 or 11 x64 with WebView2 Runtime. Python, Pandoc, MarkItDown and PyMuPDF are included.
+
+[User and developer guide](https://github.com/Lueur3/docforge/blob/v2.0.0/README.md) · [Руководство на русском](https://github.com/Lueur3/docforge/blob/v2.0.0/README.ru.md)
 
 ## What's New in v2.0.0
 
@@ -10,16 +12,18 @@ x64 build includes Python, Pandoc, MarkItDown and PyMuPDF.
 - Open **Components** to check available tools and install Chromium, ffmpeg or
   portable MiKTeX individually. PDF output defaults to Chromium. Select LaTeX
   explicitly to use it. WebView2 and the PDF browser are separate requirements.
-- Choose how to handle existing results for the whole batch. Cancelling stops
-  the queue. Partial output can remain.
+- Batch conversion protects input files and reserves separate names for conflicting
+  outputs and media folders. Cancelling stops the queue. Partial output can remain.
 - Uninstalling removes this copy's Windows integration and verified private
   components. Settings and private MiKTeX are kept unless you choose to remove them.
 
-## Distribution
+## Installation and updates
 
-- Run `DocForge-Setup-2.0.0.exe` for the current Windows user.
+- Run `DocForge-Setup-2.0.0.exe` for the current Windows user. To update, close
+  DocForge and install in the same folder.
 - For portable use, extract all of `DocForge-Portable-2.0.0.zip` and run
   `DocForge.exe`. Use **Integration → Prepare for removal** before deleting the folder.
+  Both packages use `%APPDATA%\DocForge` by default.
 
 ## Conversion limits
 

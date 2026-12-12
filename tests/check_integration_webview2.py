@@ -1,7 +1,6 @@
 """Opt-in B08 source WebView2 cycle; real registry and shortcuts in test namespaces."""
 import argparse
 import json
-import os
 from pathlib import Path
 import socket
 import sys
@@ -10,12 +9,16 @@ import winreg
 
 from playwright.sync_api import sync_playwright
 from check_webview2 import DesktopApp, wait_until, cdp_ready, conversion_baseline
+from docforge.core.paths import find_bundled_pandoc
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--artifacts', type=Path, required=True)
     args = parser.parse_args()
+    pandoc = find_bundled_pandoc()
+    if not pandoc or not pandoc.is_file():
+        parser.error('Set PYPANDOC_PANDOC to the full path of pandoc.exe')
     run = args.artifacts.resolve() / ('integration-' + uuid.uuid4().hex[:8])
     run.mkdir(parents=True)
     source = Path(__file__).resolve().parents[1]
@@ -40,7 +43,8 @@ main()
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     app = DesktopApp(Path(sys.executable).with_name('pythonw.exe'), fixture, run, port,
-                     arguments=[str(wrapper)], extra_environment={'PYTHONUTF8': '1', 'PYPANDOC_PANDOC': 'D:/ClaudeData/_scratch/docforge/b01-build-2026-11-26/ci-pandoc/pandoc-3.10/pandoc.exe'})
+                     arguments=[str(wrapper)],
+                     extra_environment={'PYTHONUTF8': '1', 'PYPANDOC_PANDOC': str(pandoc.resolve())})
     result = {'namespace': namespace, 'source': str(source), 'mode': 'source, isolated namespace'}
     try:
         wait_until(lambda: cdp_ready(port))
