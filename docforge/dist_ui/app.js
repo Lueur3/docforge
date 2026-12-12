@@ -118,9 +118,8 @@
     appVersion: document.getElementById('appVersion'),
     langBtn: document.getElementById('langBtn'),
     langMenu: document.getElementById('langMenu'),
-    btnTheme: document.getElementById('btnTheme'),
-    themeIconSun: document.getElementById('themeIconSun'),
-    themeIconMoon: document.getElementById('themeIconMoon'),
+    themeButtons: document.querySelectorAll('[data-set-theme]'),
+    pageTitle: document.getElementById('pageTitle'),
     componentsIndicator: document.getElementById('componentsIndicator'),
     btnComponents: document.getElementById('btnComponents'),
     btnIntegration: document.getElementById('btnIntegration'),
@@ -302,23 +301,19 @@
   // ----------------------------------------------------- Language & Formatters
 
   function applyLanguage(lang) {
+    const wasReady = dom.statusText.textContent === t('Ready');
     state.language = lang;
     document.documentElement.lang = lang;
     dom.langBtn.textContent = lang.toUpperCase();
     applyTranslations();
+    if (wasReady) setStatus(t('Ready'));
   }
 
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
-    if (theme === 'dark') {
-      dom.themeIconSun.classList.remove('hidden');
-      dom.themeIconMoon.classList.add('hidden');
-      dom.btnTheme.title = t('Switch to light theme');
-    } else {
-      dom.themeIconSun.classList.add('hidden');
-      dom.themeIconMoon.classList.remove('hidden');
-      dom.btnTheme.title = t('Switch to dark theme');
+    for (const button of dom.themeButtons) {
+      button.setAttribute('aria-pressed', button.dataset.setTheme === theme);
     }
   }
 
@@ -334,6 +329,9 @@
     dom.midInputs.value = summarizePaths(state.tabs.markitdown.inputs);
     dom.panInputs.value = summarizePaths(state.tabs.pandoc.inputs);
     dom.imgInputs.value = summarizePaths(state.tabs.images.inputs);
+    dom.midInputs.title = state.tabs.markitdown.inputs.join('\n');
+    dom.panInputs.title = state.tabs.pandoc.inputs.join('\n');
+    dom.imgInputs.title = state.tabs.images.inputs.join('\n');
   }
 
   function renderFormats() {
@@ -539,13 +537,13 @@
       if (res && res.path) {
         state.tabs[tab].output = res.path;
         if (tab === 'markitdown') {
-          dom.midOutput.value = res.path;
+          setOutput(dom.midOutput, res.path);
           dom.midOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file (.md):');
         } else if (tab === 'pandoc') {
-          dom.panOutput.value = res.path;
+          setOutput(dom.panOutput, res.path);
           dom.panOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file:');
         } else if (tab === 'images') {
-          dom.imgDest.value = res.path;
+          setOutput(dom.imgDest, res.path);
           dom.imgDestLabel.textContent = res.is_dir && paths.length > 1
             ? t('Folder for the per-file image folders:')
             : t('Image folder:');
@@ -577,13 +575,24 @@
   }
 
   function switchTab(tabId) {
+    const titles = {
+      markitdown: 'Convert to Markdown',
+      pandoc: 'Conversion',
+      images: 'Image extraction',
+    };
+    if (state.activeTab !== tabId) document.querySelector('.main-content').scrollTop = 0;
     state.activeTab = tabId;
+    dom.pageTitle.dataset.i18n = titles[tabId];
+    dom.pageTitle.textContent = t(titles[tabId]);
     document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
+      const selected = btn.dataset.tab === tabId;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', selected);
     });
     for (const [key, pane] of Object.entries(dom.panes)) {
       pane.classList.toggle('active', key === tabId);
     }
+    renderBatchButtons();
   }
 
   // ------------------------------------------------------- Conversion Commands
@@ -704,11 +713,13 @@
   }
 
   function renderBatchButtons() {
+    document.body.classList.toggle('converting', !!state.runningTab);
     for (const [tab, btn] of Object.entries({markitdown: dom.midConvertBtn, pandoc: dom.panConvertBtn, images: dom.imgExtractBtn})) {
       const active = state.runningTab === tab;
+      btn.classList.toggle('hidden', state.activeTab !== tab);
       btn.classList.toggle('cancel', active);
       btn.disabled = state.starting || state.cancelling;
-      btn.textContent = active
+      btn.querySelector('span').textContent = active
         ? t(state.cancelling ? 'Cancelling — waiting for current files...' : 'Cancel')
         : t(tab === 'images' ? 'Extract images' : 'Convert');
     }
@@ -717,7 +728,7 @@
   function setStatus(text, type = 'normal') {
     dom.statusText.textContent = text;
     dom.statusText.title = text;
-    dom.statusDot.className = 'status-dot ' + (type === 'error' ? 'error' : (type === 'success' ? 'success' : ''));
+    dom.statusDot.className = 'status-dot ' + type;
   }
 
   function resetStatus() {
@@ -772,23 +783,30 @@
     }
   });
 
-  // Theme Toggle
-  dom.btnTheme.onclick = async () => {
-    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
-    try {
-      await window.pywebview.api.save_setting('ui/theme', nextTheme);
-      applyTheme(nextTheme);
-    } catch (e) { setStatus(String(e), 'error'); }
-  };
+  for (const button of dom.themeButtons) {
+    button.onclick = async () => {
+      const theme = button.dataset.setTheme;
+      if (theme === state.theme) return;
+      try {
+        await window.pywebview.api.save_setting('ui/theme', theme);
+        applyTheme(theme);
+      } catch (e) { setStatus(String(e), 'error'); }
+    };
+  }
 
   // Language Menu
+  function setLanguageMenu(open) {
+    dom.langMenu.classList.toggle('show', open);
+    dom.langBtn.setAttribute('aria-expanded', open);
+  }
+
   dom.langBtn.onclick = (e) => {
     e.stopPropagation();
-    dom.langMenu.classList.toggle('show');
+    setLanguageMenu(!dom.langMenu.classList.contains('show'));
   };
 
   document.addEventListener('click', () => {
-    dom.langMenu.classList.remove('show');
+    setLanguageMenu(false);
     dom.midRecentMenu.classList.remove('show');
     dom.panRecentMenu.classList.remove('show');
     dom.imgRecentMenu.classList.remove('show');
@@ -825,7 +843,7 @@
   dom.midBrowseOutput.onclick = async () => {
     const isBatch = state.tabs.markitdown.inputs.length > 1;
     const res = await window.pywebview.api.browse_output(dom.midOutput.value, isBatch, 'md');
-    if (res) { outputRevisions.markitdown++; dom.midOutput.value = res; }
+    if (res) { outputRevisions.markitdown++; setOutput(dom.midOutput, res); }
   };
 
   dom.midRecentBtn.onclick = (e) => {
@@ -855,7 +873,7 @@
   dom.panBrowseOutput.onclick = async () => {
     const isBatch = state.tabs.pandoc.inputs.length > 1;
     const res = await window.pywebview.api.browse_output(dom.panOutput.value, isBatch, state.tabs.pandoc.format);
-    if (res) { outputRevisions.pandoc++; dom.panOutput.value = res; }
+    if (res) { outputRevisions.pandoc++; setOutput(dom.panOutput, res); }
   };
 
   dom.panRecentBtn.onclick = (e) => {
@@ -875,7 +893,7 @@
   };
 
   dom.panSettingsToggle.onclick = () => {
-    dom.panSettingsCard.classList.toggle('open');
+    dom.panSettingsToggle.setAttribute('aria-expanded', dom.panSettingsCard.classList.toggle('open'));
   };
   dom.panEngineSelect.onchange = () => { updatePandocOptions(); savePandocSettings(); };
   dom.midExtractImages.onchange = () => window.pywebview.api.save_setting('markitdown/extract_images', dom.midExtractImages.checked)
@@ -993,7 +1011,7 @@
 
   dom.imgBrowseDest.onclick = async () => {
     const res = await window.pywebview.api.browse_output(dom.imgDest.value, true);
-    if (res) { outputRevisions.images++; dom.imgDest.value = res; }
+    if (res) { outputRevisions.images++; setOutput(dom.imgDest, res); }
   };
 
   dom.imgRecentBtn.onclick = (e) => {
@@ -1003,8 +1021,13 @@
 
   dom.imgExtractBtn.onclick = () => startConversion('ask');
 
+  function setOutput(field, path) {
+    field.value = path;
+    field.title = path;
+  }
+
   for (const [tab, field] of Object.entries({markitdown: dom.midOutput, pandoc: dom.panOutput, images: dom.imgDest})) {
-    field.addEventListener('input', () => outputRevisions[tab]++);
+    field.addEventListener('input', () => { outputRevisions[tab]++; field.title = field.value; });
   }
 
   // Details Log toggle
@@ -1203,7 +1226,7 @@
     const isEnter = e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter' || e.key === 'Return';
 
     if (e.key === 'Escape') {
-      dom.langMenu.classList.remove('show');
+      setLanguageMenu(false);
       dom.midRecentMenu.classList.remove('show');
       dom.panRecentMenu.classList.remove('show');
       dom.imgRecentMenu.classList.remove('show');
@@ -1271,7 +1294,6 @@
     onCompleted: ({ ok, failed, result_path, tab, extra, cancelled, cancelled_count }) => {
       setButtonRunning(tab, false);
       const isSuccess = ok > 0 && failed === 0;
-      dom.statusDot.className = 'status-dot ' + (isSuccess ? 'success' : 'error');
 
       if (cancelled) {
         setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.', { n: cancelled_count, ok, failed }), 'warning');

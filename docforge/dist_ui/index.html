@@ -8,55 +8,56 @@
 </head>
 <body>
   <div id="app" class="app-container">
-    <!-- Top Bar -->
-    <header class="app-header">
+    <aside class="sidebar">
       <div class="header-brand">
-        <div class="brand-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <path d="m9 15 2 2 4-4"/>
-          </svg>
-        </div>
-        <span class="brand-title">DocForge</span>
-        <span class="brand-version" id="appVersion"></span>
+        <img src="logo.png" width="37" height="37" alt="">
+        <span>DocForge</span>
       </div>
-
-      <!-- Navigation Tabs -->
       <nav class="nav-tabs" id="navTabs">
-        <button class="nav-tab active" data-tab="markitdown">MarkItDown</button>
-        <button class="nav-tab" data-tab="pandoc">Pandoc</button>
-        <button class="nav-tab" data-tab="images" data-i18n="Images">Изображения</button>
+        <button class="nav-tab active" data-tab="markitdown" aria-controls="pane-markitdown" aria-pressed="true">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v5h5M12 10v8m-3-3 3 3 3-3"/></svg>
+          <span>MarkItDown</span>
+        </button>
+        <button class="nav-tab" data-tab="pandoc" aria-controls="pane-pandoc" aria-pressed="false">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h17m-5-5 5 5-5 5M21 17H4m5-5-5 5 5 5"/></svg>
+          <span>Pandoc</span>
+        </button>
+        <button class="nav-tab" data-tab="images" aria-controls="pane-images" aria-pressed="false">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM3 17l5-5 4 4 4-5 5 6M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0"/></svg>
+          <span data-i18n="Images">Изображения</span>
+        </button>
       </nav>
-
-      <!-- Action Buttons & Language & Theme -->
-      <div class="header-actions">
-        <button class="btn btn-subtle" id="btnTheme" title="Сменить тему оформления" data-tooltip="Switch to light theme">
-          <span class="theme-icon-sun" id="themeIconSun">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          </span>
-          <span class="theme-icon-moon hidden" id="themeIconMoon">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          </span>
-        </button>
-
-        <button class="btn btn-subtle" id="btnComponents" data-tooltip="Install or check components">
-          <span class="status-indicator" id="componentsIndicator"></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
+      <div class="mascot"><img src="crane.png" alt="" width="80"></div>
+      <div class="sidebar-tools">
+        <button id="btnComponents" data-tooltip="Install or check components" aria-haspopup="dialog">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>
           <span data-i18n="Components">Компоненты</span>
+          <span class="status-indicator" id="componentsIndicator"></span>
         </button>
-
-        <button class="btn btn-subtle" id="btnIntegration" data-tooltip="Context menu entry in Explorer and &quot;Send to&quot;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 9h6M15 15h6"/></svg>
+        <button id="btnIntegration" data-tooltip="Context menu entry in Explorer and &quot;Send to&quot;" aria-haspopup="dialog">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 7l4-4m-1 7 4-4m-11 0 7 7m-6-6-3 3a4.25 4.25 0 0 0 6 6l3-3M11 16l-4 4a3 3 0 0 1-4-4l1-1"/></svg>
           <span data-i18n="Integration">Интеграция</span>
         </button>
+      </div>
+    </aside>
 
+    <header class="app-header">
+      <h1 id="pageTitle" data-i18n="Convert to Markdown">Преобразование в Markdown</h1>
+      <div class="header-actions">
         <div class="lang-selector">
-          <button class="lang-btn" id="langBtn" title="Язык интерфейса" data-tooltip="Interface language">RU</button>
+          <button class="lang-btn" id="langBtn" aria-controls="langMenu" aria-expanded="false" title="Язык интерфейса" data-tooltip="Interface language">RU</button>
           <div class="dropdown-menu" id="langMenu">
             <button class="dropdown-item" data-lang="ru">Русский</button>
             <button class="dropdown-item" data-lang="en">English</button>
           </div>
+        </div>
+        <div class="theme-switch">
+          <button data-set-theme="light" data-tooltip="Switch to light theme" aria-pressed="false">
+            <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+          </button>
+          <button data-set-theme="dark" data-tooltip="Switch to dark theme" aria-pressed="true">
+            <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
+          </button>
         </div>
       </div>
     </header>
@@ -72,9 +73,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" data-i18n="Input files:">Входные файлы:</label>
+          <label for="midInputs" class="form-label" data-i18n="Input files:">Входные файлы:</label>
           <div class="input-row">
-            <input type="text" class="input-text" id="midInputs" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
+            <input type="text" class="input-text" id="midInputs" aria-keyshortcuts="Control+O" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
             <button class="btn btn-secondary" id="midBrowseFiles" data-i18n="Browse">Обзор</button>
             <button class="btn btn-secondary" id="midBrowseFolder" data-i18n="Folder">Папка</button>
             <div class="dropdown-container">
@@ -85,7 +86,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" id="midOutputLabel" data-i18n="Output file (.md):">Выходной файл (.md):</label>
+          <label for="midOutput" class="form-label" id="midOutputLabel" data-i18n="Output file (.md):">Выходной файл (.md):</label>
           <div class="input-row">
             <input type="text" class="input-text" id="midOutput" placeholder="Куда сохранить результат..." data-i18n-placeholder="Where to save the result...">
             <button class="btn btn-secondary" id="midBrowseOutput" data-i18n="Browse">Обзор</button>
@@ -95,14 +96,10 @@
         <div class="form-options">
           <label class="checkbox-label">
             <input type="checkbox" id="midExtractImages" checked>
-            <span class="custom-checkbox"></span>
             <span data-i18n="Extract images into a folder next to the file">Извлекать изображения в отдельную папку рядом с файлом</span>
           </label>
         </div>
 
-        <div class="action-row">
-          <button class="btn btn-primary btn-action" id="midConvertBtn" data-i18n="Convert">Конвертировать</button>
-        </div>
       </section>
 
       <!-- TAB 2: PANDOC -->
@@ -114,9 +111,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" data-i18n="Input files:">Входные файлы:</label>
+          <label for="panInputs" class="form-label" data-i18n="Input files:">Входные файлы:</label>
           <div class="input-row">
-            <input type="text" class="input-text" id="panInputs" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
+            <input type="text" class="input-text" id="panInputs" aria-keyshortcuts="Control+O" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
             <button class="btn btn-secondary" id="panBrowseFiles" data-i18n="Browse">Обзор</button>
             <button class="btn btn-secondary" id="panBrowseFolder" data-i18n="Folder">Папка</button>
             <div class="dropdown-container">
@@ -128,12 +125,12 @@
 
         <div class="form-row-grid">
           <div class="form-group">
-            <label class="form-label" data-i18n="Output format:">Выходной формат:</label>
+            <label for="panFormatSelect" class="form-label" data-i18n="Output format:">Выходной формат:</label>
             <select class="input-select" id="panFormatSelect"></select>
           </div>
 
           <div class="form-group">
-            <label class="form-label" id="panOutputLabel" data-i18n="Output file:">Выходной файл:</label>
+            <label for="panOutput" class="form-label" id="panOutputLabel" data-i18n="Output file:">Выходной файл:</label>
             <div class="input-row">
               <input type="text" class="input-text" id="panOutput" placeholder="Куда сохранить результат..." data-i18n-placeholder="Where to save the result...">
               <button class="btn btn-secondary" id="panBrowseOutput" data-i18n="Browse">Обзор</button>
@@ -143,7 +140,7 @@
 
         <!-- Collapsible Settings Panel -->
         <div class="collapsible-card" id="panSettingsCard">
-          <button class="collapsible-header" id="panSettingsToggle">
+          <button class="collapsible-header" id="panSettingsToggle" aria-controls="panSettingsBody" aria-expanded="false">
             <span class="collapsible-title">
               <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
               <span data-i18n="Settings">Настройки</span>
@@ -155,7 +152,7 @@
             <!-- Presets Bar -->
             <div class="presets-row">
               <div class="preset-select-wrap">
-                <label class="form-sublabel" data-i18n="Presets:">Пресеты:</label>
+                <label for="panPresetSelect" class="form-sublabel" data-i18n="Presets:">Пресеты:</label>
                 <select class="input-select select-sm" id="panPresetSelect"></select>
               </div>
               <div class="preset-actions">
@@ -164,47 +161,40 @@
               </div>
             </div>
 
-            <!-- Generic Pandoc Options -->
             <div class="options-grid">
-              <label class="checkbox-label">
-                <input type="checkbox" id="panToc">
-                <span class="custom-checkbox"></span>
-                <span data-i18n="Table of contents (--toc)">Оглавление (--toc)</span>
-              </label>
-
-              <label class="checkbox-label">
-                <input type="checkbox" id="panNumberSections">
-                <span class="custom-checkbox"></span>
-                <span data-i18n="Number sections (--number-sections)">Нумерация разделов (--number-sections)</span>
-              </label>
-
+              <div class="pdf-options-box" id="panPdfOptions">
+                <div class="option-field">
+                  <label for="panEngineSelect" class="form-sublabel" data-i18n="PDF engine:">PDF-движок:</label>
+                  <select class="input-select select-sm" id="panEngineSelect">
+                    <option value="chromium">Chromium</option>
+                    <option value="latex">LaTeX</option>
+                  </select>
+                </div>
+                <div class="option-field">
+                  <label for="panMargin" class="form-sublabel" data-i18n="Margins:">Поля страницы:</label>
+                  <input type="text" class="input-text input-sm" id="panMargin" value="2cm" placeholder="2cm">
+                </div>
+              </div>
               <div class="option-field">
-                <label class="form-sublabel" data-i18n="Code highlight style:">Подсветка кода:</label>
+                <label for="panHighlightSelect" class="form-sublabel" data-i18n="Code highlight style:">Подсветка кода:</label>
                 <select class="input-select select-sm" id="panHighlightSelect"></select>
               </div>
             </div>
+            <div class="checks">
+              <label class="checkbox-label" title="--toc">
+                <input type="checkbox" id="panToc">
+                <span data-i18n="Table of contents">Оглавление</span>
+              </label>
 
-            <!-- PDF Specific Options -->
-            <div class="pdf-options-box" id="panPdfOptions">
-              <div class="option-field">
-                <label class="form-sublabel" data-i18n="PDF engine:">PDF-движок:</label>
-                <select class="input-select select-sm" id="panEngineSelect">
-                  <option value="chromium">Chromium</option>
-                  <option value="latex">LaTeX</option>
-                </select>
-              </div>
-              <div class="option-field">
-                <label class="form-sublabel" data-i18n="Margins:">Поля страницы:</label>
-                <input type="text" class="input-text input-sm" id="panMargin" value="2cm" placeholder="2cm">
-              </div>
+              <label class="checkbox-label" title="--number-sections">
+                <input type="checkbox" id="panNumberSections">
+                <span data-i18n="Number sections">Нумерация разделов</span>
+              </label>
             </div>
             <p class="form-sublabel" id="panOptionsNote"></p>
           </div>
         </div>
 
-        <div class="action-row">
-          <button class="btn btn-primary btn-action" id="panConvertBtn" data-i18n="Convert">Конвертировать</button>
-        </div>
       </section>
 
       <!-- TAB 3: IMAGES -->
@@ -216,9 +206,9 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" data-i18n="Input files:">Входные файлы:</label>
+          <label for="imgInputs" class="form-label" data-i18n="Input files:">Входные файлы:</label>
           <div class="input-row">
-            <input type="text" class="input-text" id="imgInputs" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
+            <input type="text" class="input-text" id="imgInputs" aria-keyshortcuts="Control+O" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
             <button class="btn btn-secondary" id="imgBrowseFiles" data-i18n="Browse">Обзор</button>
             <button class="btn btn-secondary" id="imgBrowseFolder" data-i18n="Folder">Папка</button>
             <div class="dropdown-container">
@@ -229,51 +219,61 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" id="imgDestLabel" data-i18n="Image folder:">Папка для изображений:</label>
+          <label for="imgDest" class="form-label" id="imgDestLabel" data-i18n="Image folder:">Папка для изображений:</label>
           <div class="input-row">
             <input type="text" class="input-text" id="imgDest" placeholder="Куда сохранить изображения..." data-i18n-placeholder="Where to save the images...">
             <button class="btn btn-secondary" id="imgBrowseDest" data-i18n="Browse">Обзор</button>
           </div>
         </div>
 
-        <div class="action-row">
-          <button class="btn btn-primary btn-action" id="imgExtractBtn" data-i18n="Extract images">Извлечь изображения</button>
-        </div>
-      </section>
-
-      <!-- Status & Progress Console Section -->
-      <section class="status-card" id="statusCard">
-        <div class="progress-wrap" id="progressWrap">
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="progressBar"></div>
-          </div>
-          <span class="progress-text" id="progressCount"></span>
-        </div>
-
-        <div class="status-message-row">
-          <div class="status-msg" id="statusMessage">
-            <span class="status-dot"></span>
-            <span class="status-text" id="statusText" data-i18n="Ready">Готов к работе</span>
-          </div>
-          <div class="status-actions">
-            <button class="btn btn-link btn-sm" id="btnToggleLog"><span id="btnToggleLogText" data-i18n="Details">Подробнее</span> <span id="btnToggleLogArrow">▾</span></button>
-            <button class="btn btn-success btn-sm hidden" id="btnOpenResult">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-              <span id="btnOpenResultText" data-i18n="Open">Открыть</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Collapsible Details Terminal / Log -->
-        <div class="log-console-wrap hidden" id="logConsoleWrap">
-          <div class="log-console" id="logConsole"></div>
-        </div>
       </section>
     </main>
+
+    <!-- Status & Progress Console Section -->
+    <section class="status-card" id="statusCard">
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progressBar"></div>
+        </div>
+        <span class="progress-text" id="progressCount"></span>
+      </div>
+
+      <div class="status-message-row">
+        <div class="status-msg" id="statusMessage" role="status">
+          <span class="status-dot"></span>
+          <span class="status-text" id="statusText" data-i18n="Ready">Готов к работе</span>
+        </div>
+        <div class="status-actions">
+          <button class="btn btn-link btn-sm" id="btnToggleLog" aria-controls="logConsoleWrap" aria-expanded="false"><span id="btnToggleLogText" data-i18n="Details">Подробнее</span> <span id="btnToggleLogArrow">▾</span></button>
+          <button class="btn btn-success btn-sm hidden" id="btnOpenResult">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span id="btnOpenResultText" data-i18n="Open">Открыть</span>
+          </button>
+        </div>
+        <button class="btn btn-primary btn-action" id="midConvertBtn" aria-keyshortcuts="Control+Enter">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l20-3-7 20-4-9-9-8Zm9 8L22 2"/></svg>
+          <span>Конвертировать</span>
+        </button>
+        <button class="btn btn-primary btn-action hidden" id="panConvertBtn" aria-keyshortcuts="Control+Enter">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l20-3-7 20-4-9-9-8Zm9 8L22 2"/></svg>
+          <span>Конвертировать</span>
+        </button>
+        <button class="btn btn-primary btn-action hidden" id="imgExtractBtn" aria-keyshortcuts="Control+Enter">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l20-3-7 20-4-9-9-8Zm9 8L22 2"/></svg>
+          <span>Извлечь изображения</span>
+        </button>
+      </div>
+
+      <!-- Collapsible Details Terminal / Log -->
+      <div class="log-console-wrap hidden" id="logConsoleWrap">
+        <div class="log-console" id="logConsole" tabindex="0"></div>
+      </div>
+    </section>
 
     <!-- Bottom Status Bar -->
     <footer class="app-footer">
       <div class="footer-left">
+        <span id="appVersion"></span>
         <button class="footer-link" id="btnOpenLogFolder">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
           <span data-i18n="Log: ">Лог: </span><span id="logFileName">docforge.log</span>
@@ -394,11 +394,10 @@
 
           <p class="modal-desc" data-i18n="Prepare for removal closes this copy, removes its Explorer shortcuts and verified private components. Unknown files are kept."></p>
           <div class="integration-options">
-            <label class="checkbox-label"><input type="checkbox" id="cleanupData"><span class="custom-checkbox"></span><span data-i18n="Remove settings and logs during preparation">Удалить настройки и логи при подготовке</span></label>
-            <label class="checkbox-label"><input type="checkbox" id="cleanupMiKTeX"><span class="custom-checkbox"></span><span data-i18n="Remove private MiKTeX (other programs may use it)">Удалить собственный MiKTeX (его могут использовать другие программы)</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="cleanupData"><span data-i18n="Remove settings and logs during preparation">Удалить настройки и логи при подготовке</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="cleanupMiKTeX"><span data-i18n="Remove private MiKTeX (other programs may use it)">Удалить собственный MiKTeX (его могут использовать другие программы)</span></label>
             <label class="checkbox-label">
               <input type="checkbox" id="chkContextMenu">
-              <span class="custom-checkbox"></span>
               <span data-i18n="Entry in the context menu">Пункт в контекстном меню Проводника</span>
             </label>
             <p class="field-hint" data-i18n="Right-click a file → the entry opens DocForge with it.">
@@ -407,7 +406,6 @@
 
             <label class="checkbox-label">
               <input type="checkbox" id="chkSendTo">
-              <span class="custom-checkbox"></span>
               <span data-i18n="DocForge shortcut in the SendTo menu">Ярлык DocForge в меню «Отправить»</span>
             </label>
             <p class="field-hint" data-i18n="Right-click → Send to → DocForge. Handier for several files at once: they open in one window as a single list.">

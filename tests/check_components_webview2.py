@@ -182,7 +182,7 @@ def main():
                 close_modal(page)
                 page.locator("#langBtn").click()
                 page.locator('[data-lang="ru"]').click()
-                page.locator("#btnTheme").click()
+                page.locator('[data-set-theme="light"]').click()
                 check(page)
                 page.screenshot(path=str(owned / "components-ru-light.png"), animations="disabled")
                 close_modal(page)

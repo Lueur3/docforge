@@ -100,6 +100,62 @@ class NativeDialogs:
         page.wait_for_timeout(150)
 
 
+def check_shell(page, root: Path) -> int:
+    """Exercise the real WebView at both supported sizes and restore its settings."""
+    html = page.locator("html")
+    original = html.get_attribute("lang"), html.get_attribute("data-theme")
+    tab = page.locator(".nav-tab.active").get_attribute("data-tab")
+    cdp = page.context.new_cdp_session(page)
+    screens = 0
+
+    def appearance(lang, theme):
+        if html.get_attribute("lang") != lang:
+            page.locator("#langBtn").click()
+            page.locator(f'[data-lang="{lang}"]').click()
+            expect(html).to_have_attribute("lang", lang)
+        button = page.locator(f'[data-set-theme="{theme}"]')
+        button.click()
+        expect(html).to_have_attribute("data-theme", theme)
+        expect(button).to_have_attribute("aria-pressed", "true")
+
+    titles = {
+        "ru": ("Преобразование в Markdown", "Извлечение изображений", "Конвертация"),
+        "en": ("Convert to Markdown", "Image extraction", "Conversion"),
+    }
+    actions = {"markitdown": "midConvertBtn", "images": "imgExtractBtn", "pandoc": "panConvertBtn"}
+    try:
+        page.wait_for_function("() => [...document.querySelectorAll('.sidebar img')].every(i => i.naturalWidth)")
+        expect(page.locator(".mascot img")).to_have_css("width", "80px")
+        for width, height in ((860, 620), (780, 520)):
+            cdp.send("Emulation.setDeviceMetricsOverride", {
+                "width": width, "height": height, "mobile": False, "deviceScaleFactor": 1,
+            })
+            for lang in ("ru", "en"):
+                for theme in ("light", "dark"):
+                    appearance(lang, theme)
+                    for tool, title in zip(actions, titles[lang], strict=True):
+                        page.locator(f'[data-tab="{tool}"]').click()
+                        expect(page.locator("#pageTitle")).to_have_text(title)
+                        expect(page.locator(".btn-action:visible")).to_have_id(actions[tool])
+                        expect(page.locator(f"#{actions[tool]}")).to_be_in_viewport(ratio=1)
+                        assert page.evaluate("""() => [...document.querySelectorAll(
+                            '.sidebar, .sidebar button, .app-header, .main-content, .status-card, .app-footer'
+                        )].every(e => e.scrollWidth <= e.clientWidth + 1)"""), (width, lang, theme, tool)
+                        screens += 1
+                    page.screenshot(path=str(root / f"shell-{width}-{lang}-{theme}.png"), animations="disabled")
+        page.locator('[data-tab="markitdown"]').focus()
+        page.keyboard.press("Tab")
+        expect(page.locator('[data-tab="pandoc"]')).to_be_focused()
+        page.keyboard.press("Space")
+        expect(page.locator("#pane-pandoc")).to_be_visible()
+    finally:
+        cdp.send("Emulation.clearDeviceMetricsOverride")
+        cdp.detach()
+        appearance(*original)
+        page.locator(f'[data-tab="{tab}"]').click()
+    return screens
+
+
 def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = False) -> dict:
     root = run / "interface"
     root.mkdir(exist_ok=True)
@@ -243,6 +299,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     page.locator("#panBrowseOutput").click()
     picker.choose(page, target)
     expect(page.locator("#panOutput")).to_have_value(str(target))
+    expect(page.locator("#panOutput")).to_have_attribute("title", str(target))
     results["native_save_dialog"] = True
     for checkbox in ("#panToc", "#panNumberSections"):
         if not page.locator(checkbox).is_checked():
@@ -308,6 +365,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         expect(page.locator("#panOutput")).to_have_value(str(second.with_suffix(".html")))
 
     # A preset and settings changed WITHOUT starting another conversion must survive restart.
+    results["shell_screens"] = check_shell(page, root)
     page.locator("#panSavePresetBtn").click()
     page.locator("#presetNameInput").fill("Б05 HTML")
     page.locator("#btnConfirmSavePreset").click()
@@ -323,10 +381,10 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     # Both themes in both languages, finish on original light theme expected by harness.
     for code in ("ru", "en"):
         language(code)
-        page.locator("#btnTheme").click()
+        page.locator('[data-set-theme="dark"]').click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.screenshot(path=str(root / f"settings-{code}-dark.png"), animations="disabled")
-        page.locator("#btnTheme").click()
+        page.locator('[data-set-theme="light"]').click()
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
     language("ru")
     persisted("ui/theme", "light")

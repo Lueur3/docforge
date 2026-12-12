@@ -390,6 +390,9 @@ RU: dict[str, str] = {
         "Драйвер Playwright не найден. Установите Playwright или запустите 'playwright install chromium' вручную.",
 
     # --- UI & Theme --------------------------------------------------------
+    "Convert to Markdown": "Преобразование в Markdown",
+    "Conversion": "Конвертация",
+    "Image extraction": "Извлечение изображений",
     "Interface language": "Язык интерфейса",
     "Switch to light theme": "Переключить на светлую тему",
     "Switch to dark theme": "Переключить на тёмную тему",

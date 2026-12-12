@@ -43,7 +43,7 @@ def verify_bundle(exe: Path, source: Path) -> dict:
             raise RuntimeError(f"Missing bundled resource: {name}")
     if not list((internal / "magika" / "models").rglob("model.onnx")):
         raise RuntimeError("Missing Magika model")
-    for name in ("index.html", "app.js", "styles.css"):
+    for name in ("index.html", "app.js", "styles.css", "logo.png", "crane.png"):
         if digest(internal / "docforge" / "dist_ui" / name) != digest(source / "docforge" / "dist_ui" / name):
             raise RuntimeError(f"Bundled UI differs from source: {name}")
     return {"source_id": manifest["source_id"], "python": manifest["python"],
@@ -389,7 +389,7 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         else:
             old_theme = state["settings"]["ui/theme"]
             expected_theme = "light" if old_theme == "dark" else "dark"
-            page.locator("#btnTheme").click()
+            page.locator(f'[data-set-theme="{expected_theme}"]').click()
             page.wait_for_function("t => document.documentElement.dataset.theme === t", arg=expected_theme)
             wait_until(lambda: json.loads((run / "data" / "settings.json").read_text(encoding="utf-8"))["ui/theme"] == expected_theme)
         page.screenshot(path=str(run / ("first.png" if first_session else "restart.png")))
