@@ -412,10 +412,10 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
             page.locator(checkbox).locator("..").click()
     page.locator("#panHighlightSelect").select_option("tango")
     convert(target)
-    completion_text = page.locator("#statusText").inner_text()
     for code in ("ru", "en"):
         language(code)
-        expect(page.locator("#statusText")).to_have_text(completion_text)
+        expect(page.locator("#statusText")).to_have_text("Готово" if code == "ru" else "Done")
+        expect(page.locator("#btnOpenResult")).to_have_attribute("title", str(target))
         boxes = page.locator("#statusText, .status-actions").evaluate_all("els => els.map(e => { const r=e.getBoundingClientRect(); return {left:r.left,right:r.right}; })")
         assert boxes[0]["right"] <= boxes[1]["left"], boxes
         page.screenshot(path=str(root / f"completed-{code}-light.png"), animations="disabled")

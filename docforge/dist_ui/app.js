@@ -271,7 +271,7 @@
       applyLanguage(state.language);
       state.theme = (data.settings && data.settings['ui/theme']) || 'dark';
       applyTheme(state.theme);
-      setStatus(t('Ready'));
+      setStatus(() => t('Ready'));
       if (data.batch?.tab) {
         state.runningTab = data.batch.tab;
         state.cancelling = data.batch.status === 'cancelling' || data.batch.status === 'closing';
@@ -283,19 +283,18 @@
       refreshComponents();
     } catch (e) {
       console.error('Initialization error:', e);
-      setStatus(t('Could not initialize the application. Restart it and check the log.'), 'error');
+      setStatus(() => t('Could not initialize the application. Restart it and check the log.'), 'error');
     }
   }
 
   // ----------------------------------------------------- Language & Formatters
 
   function applyLanguage(lang) {
-    const wasReady = dom.statusText.textContent === t('Ready');
     state.language = lang;
     document.documentElement.lang = lang;
     dom.langBtn.textContent = lang.toUpperCase();
     applyTranslations();
-    if (wasReady) setStatus(t('Ready'));
+    renderStatus();
   }
 
   function applyTheme(theme) {
@@ -816,14 +815,14 @@
     }
     setButtonRunning(tab, false);
     if (cancelled) {
-      setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.',
+      setStatus(() => t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.',
         { n: cancelled_count, ok, failed }), 'warning');
     } else if (failed || result.skipped_count) {
-      setStatus(dom.queueTitle.textContent, ok ? 'warning' : 'error');
+      setStatus(() => dom.queueTitle.textContent, ok ? 'warning' : 'error');
     } else if (!result_path) {
-      setStatus(t('No embedded images found'), 'warning');
+      setStatus(() => t('No embedded images found'), 'warning');
     } else {
-      setStatus(t('Done'), 'success');
+      setStatus(() => t('Done'), 'success');
     }
     if (result_path) appendLog(t('✓ Done: {ok} files → {path}', { ok, path: result_path }));
     if (extra.extracted_images) appendLog(t('ℹ Images extracted: {n}', { n: extra.extracted_images }));
@@ -842,7 +841,7 @@
       if (state.runningTab === tab) {
         state.cancelling = true;
         renderBatchButtons();
-        setStatus(t('ℹ Cancelling — waiting for the files in progress...'));
+        setStatus(() => t('ℹ Cancelling — waiting for the files in progress...'));
         try {
           await window.pywebview.api.cancel_batch();
         } catch (e) {
@@ -851,20 +850,20 @@
           setStatus(String(e), 'error');
         }
       } else {
-        setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
+        setStatus(() => t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
       }
       return;
     }
 
     if (state.showingQueue) return;
     if (!tState.inputs || tState.inputs.length === 0) {
-      setStatus(t('Select an input file.'), 'warning');
+      setStatus(() => t('Select an input file.'), 'warning');
       return;
     }
 
     const target = forms[tab].field.value.trim();
     if (!target) {
-      setStatus(t('Specify where to save the result.'), 'warning');
+      setStatus(() => t('Specify where to save the result.'), 'warning');
       return;
     }
 
@@ -921,7 +920,7 @@
         state.runningTab = res.batch.tab;
         state.cancelling = res.batch.status === 'cancelling';
         renderBatchButtons();
-        setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
+        setStatus(() => t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
       } else if (res && res.status === 'conflict') {
         setButtonRunning(tab, false);
         if (state.activeTab === tab && forms[tab].revision === revision) showConflictModal(res);
@@ -975,16 +974,24 @@
     }
   }
 
-  function setStatus(text, type = 'normal') {
+  // Translate UI messages again on language changes. Keep raw backend errors intact.
+  let statusMessage = '';
+  function setStatus(message, type = 'normal') {
+    statusMessage = message;
+    dom.statusDot.className = 'status-dot ' + type;
+    renderStatus();
+  }
+
+  function renderStatus() {
+    const text = typeof statusMessage === 'function' ? statusMessage() : statusMessage;
     dom.statusText.textContent = text;
     dom.statusText.title = text;
-    dom.statusDot.className = 'status-dot ' + type;
   }
 
   function resetStatus() {
     dom.logConsole.textContent = '';
     state.queue = null;
-    setStatus(t('Processing'), 'active');
+    setStatus(() => t('Processing'), 'active');
   }
 
   function appendLog(line) {
@@ -1004,13 +1011,13 @@
       'Conflicting results: {n} of {total}.\nSave alongside or overwrite existing results? Jobs with the same target will receive distinct names. Source files are always protected.',
       { n: conflictData.existing_count, total: conflictData.total_count }
     );
-    setStatus(t('Path conflict'), 'warning');
+    setStatus(() => t('Path conflict'), 'warning');
     dom.modalConflict.showModal();
   }
 
   dom.btnConflictCancel.onclick = () => {
     dom.modalConflict.close();
-    setStatus(t('ℹ Conversion cancelled.'), 'normal');
+    setStatus(() => t('ℹ Conversion cancelled.'), 'normal');
   };
 
   dom.btnConflictOverwrite.onclick = () => {
@@ -1115,7 +1122,7 @@
     control('BrowseFolder').onclick = async () => {
       const result = await window.pywebview.api.browse_folder(tab);
       if (result?.files?.length) setInputs(tab, result.files);
-      else if (result?.folder) setStatus(t('No supported files found in this folder.'), 'warning');
+      else if (result?.folder) setStatus(() => t('No supported files found in this folder.'), 'warning');
     };
     form.browse.onclick = async () => {
       const revision = form.revision;
@@ -1535,7 +1542,7 @@
     onBatchStarted: plan => {
       state.runningTab = plan.tab;
       displayQueue(plan);
-      setStatus(t('Processing'), 'active');
+      setStatus(() => t('Processing'), 'active');
     },
 
     onJobStarted: ({ batch_id, job_id }) => {
