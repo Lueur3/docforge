@@ -61,7 +61,7 @@ try {
  $verb=$item.Verbs() | Where-Object { $_.Name.Replace('&','') -eq 'Convert with DocForge' } | Select-Object -First 1
  Check 'Explorer enumerates context verb' ($null -ne $verb)
  $verb.DoIt()
- Wait-For { (Eval 'document.querySelector("#panInputs").value') -eq $file }
+ Wait-For { (Eval 'document.querySelector("#panInputs .source-info")?.title') -eq $file }
  Check 'Explorer context verb delivered file' $true
  $target='C:\Files\result.html'
  if(Test-Path $target){Remove-Item -LiteralPath $target}
@@ -75,7 +75,7 @@ try {
  Copy-Item $file $second
  # Invoke the actual SendTo shortcut through Explorer's shell, with selected file arguments.
  $shell.ShellExecute($sendto,('"'+$second+'"'),'C:\Files','open',0)
- Wait-For { (Eval 'document.querySelector("#panInputs").value') -eq $second }
+ Wait-For { (Eval 'document.querySelector("#panInputs .source-info")?.title') -eq $second }
  Check 'Explorer SendTo shortcut delivered file' $true
  $command=(Get-Item 'HKCU:\Software\Classes\SystemFileAssociations\.md\shell\DocForge\command').GetValue('')
  New-Item 'HKCU:\Software\Classes\SystemFileAssociations\.docforge-old\shell\DocForge\command' -Force | Out-Null

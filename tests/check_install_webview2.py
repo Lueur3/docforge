@@ -128,7 +128,7 @@ class Tunnel(socketserver.StreamRequestHandler):
 
 
 def open_components(page):
-    if not page.locator('#modalComponents').is_visible():page.locator('#btnComponents').click()
+    if not page.locator('#pane-components').is_visible():page.locator('#btnComponents').click()
     page.wait_for_function("() => !document.querySelector('#btnCheckComponents').disabled",timeout=90000)
     def checked():
         value=page.evaluate('() => window.pywebview.api.get_initial_state()')['components']
@@ -167,7 +167,6 @@ def operation(page, run, name):
     assert item['status']=='ready' and item['ownership']=='managed', item
     assert Path(item['path']).resolve().is_relative_to((run/'data/components'/name).resolve()),item
     if name in ('chromium','miktex'):
-        page.locator('#btnDismissComponents').click()
         page.locator('.nav-tab[data-tab="pandoc"]').click()
         source=run/'проверка Б07.md'
         source.write_text('# Б07\n\nКириллица и реальная установка.\n\n```python\nprint(42)\n```\n',encoding='utf-8')
@@ -274,7 +273,7 @@ def main():
                     expect(page.locator('#btnCancelInstall')).to_be_visible(timeout=5000)
                     for button in page.locator('.component-install').all():expect(button).to_be_disabled()
                     assert page.evaluate('() => window.pywebview.api.install_component("chromium")')['status']=='busy'
-                    page.locator('#btnDismissComponents').click()
+                    page.locator('[data-tab="markitdown"]').click()
                     page.locator('#btnComponents').click()
                     expect(page.locator('#btnCancelInstall')).to_be_visible()
                     page.locator('#btnCancelInstall').click()
@@ -292,7 +291,7 @@ def main():
                 result['installed']=installed
                 result['operation']=operation(page,component_run,name)
                 page.screenshot(path=str(component_run/'ready-en-dark.png'))
-                assert page.locator('#modalComponents').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+                assert page.locator('#pane-components').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
                 return result
             report['sessions'].append(session(args.exe.resolve(),component_run,fixture,proxy,cycle))
             def restart(page,app):

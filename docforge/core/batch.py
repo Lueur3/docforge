@@ -43,6 +43,7 @@ class Job:
     """One conversion: source file → result path."""
     input_path: str
     output_path: str
+    job_id: int = 0  # Original selection index, including gaps for skipped inputs.
 
     @property
     def name(self) -> str:
@@ -69,6 +70,8 @@ class BatchRunner(threading.Thread):
                  max_workers: int = 1) -> None:
         super().__init__(daemon=True)
         self.progress = Signal()   # (done, total, current file name)
+        self.job_started = Signal()  # (job)
+        self.job_finished = Signal()  # (job, status, error, done, total)
         self.message = Signal()    # (message: str)
         self.completed = Signal()  # (ok: int, failed: int)
 
@@ -128,6 +131,10 @@ class BatchRunner(threading.Thread):
         if self.cancel_requested:
             raise CancelledError()
 
+        self.job_started.emit(job)
+        if self.cancel_requested:
+            raise CancelledError()
+
         processes: list[subprocess.Popen] = []
 
         def on_proc(proc: subprocess.Popen) -> None:
@@ -153,6 +160,7 @@ class BatchRunner(threading.Thread):
             futures = {pool.submit(self._guarded, job): job for job in self._jobs}
             for done, future in enumerate(as_completed(futures), start=1):
                 job = futures[future]
+                status, error = "done", ""
                 try:
                     future.result()
                     ok += 1
@@ -160,12 +168,15 @@ class BatchRunner(threading.Thread):
                         self.message.emit(f"✓ {job.name}")
                 except Exception as e:
                     if isinstance(e, CancelledError) or self.cancel_requested:
+                        status = "cancelled"
                         self.cancelled_count += 1
                         self.message.emit(f"✗ {job.name}: {tr('cancelled by the user')}")
                     else:
+                        status, error = "failed", friendly_error(e) or type(e).__name__
                         failed += 1
                         log.exception("Пакетная обработка: ошибка на %s", job.input_path)
-                        self.message.emit(f"✗ {job.name}: {friendly_error(e)}")
+                        self.message.emit(f"✗ {job.name}: {error}")
+                self.job_finished.emit(job, status, error, done, total)
                 self.progress.emit(done, total, job.name)
         log.info("Пакетная обработка: успешно %d, с ошибкой %d, отменено %d", ok, failed, self.cancelled_count)
         self.finishing.set()

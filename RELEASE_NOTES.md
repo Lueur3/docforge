@@ -1,3 +1,47 @@
+# DocForge v2.1.0
+
+DocForge 2.1 introduces the Origami interface for Windows 10 and 11 x64.
+The installer and portable ZIP include Python, Pandoc, MarkItDown and PyMuPDF.
+Microsoft Edge WebView2 Runtime is required.
+
+[User and developer guide](https://github.com/Lueur3/docforge/blob/v2.1.0/README.md) · [Руководство на русском](https://github.com/Lueur3/docforge/blob/v2.1.0/README.ru.md)
+
+## What's new
+
+- A folded-paper icon, a small crane and a sidebar bring all five tools and
+  settings pages into one window. Switch themes or languages without restarting.
+- Select several documents, add more with **Files** or remove individual rows.
+  Review the proposed file names before converting.
+- Follow each document in **Queue**. Open a successful output by name even if
+  another document failed. **Results** brings back the last batch until you
+  start the next one or close DocForge.
+- Check and install optional tools under **Components**. Apply Explorer changes
+  under **Integration**. Removal options are separate and off by default.
+- MarkItDown asks for confirmation before processing files that may contain
+  audio. Speech recognition sends audio to Google using `en-US`. Only process
+  recordings you can share with that service.
+
+## Installation and updates
+
+Close DocForge 2.0.0 and run `DocForge-Setup-2.1.0.exe` in the same folder to
+keep your settings and presets. For portable use, extract the entire
+`DocForge-Portable-2.1.0.zip` into an empty folder and run `DocForge.exe`.
+Both packages use `%APPDATA%\DocForge` by default.
+
+PDF output still requires a separate Chromium browser or a compatible LaTeX
+installation. Scanned documents require external OCR. After cancelling a batch,
+check the output folder for partially written files.
+
+## License and source code
+
+Copyright © 2026 Lueur3. DocForge is distributed under the GNU Affero General
+Public License, version 3 only (`AGPL-3.0-only`), without warranty to the extent
+permitted by law. Third-party components retain their own licenses.
+See `LICENSE`, `THIRD_PARTY_NOTICES.md` and `licenses` in the Windows packages.
+The source and license archive is named `DocForge-Source-and-Licenses-2.1.0.zip`.
+
+---
+
 # DocForge v2.0.0
 
 DocForge 2.0 replaces the Qt interface with Microsoft Edge WebView2. Use Windows

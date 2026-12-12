@@ -112,6 +112,35 @@ RU: dict[str, str] = {
     "No supported files found in this folder.": "В выбранной папке не найдено поддерживаемых файлов.",
 
     # --- input selector ----------------------------------------------------
+    "Source file": "Исходный файл",
+    "Source files": "Исходные файлы",
+    "Files": "Файлы",
+    "Add files": "Добавить файлы",
+    "Remove from selection": "Убрать из списка",
+    "Suggested name before conflict resolution": "Предварительное имя до разрешения конфликтов",
+    "Markdown file": "Файл Markdown",
+    "Markdown folder": "Папка для Markdown",
+    "Output file": "Выходной файл",
+    "Output folder": "Папка результата",
+    "Image folder": "Папка для изображений",
+    "Select image folder": "Выбрать папку для изображений",
+    "Output format": "Формат вывода",
+    "PDF engine": "PDF-движок",
+    "Margins": "Поля страницы",
+    "Code highlight style": "Подсветка кода",
+    "Conversion settings": "Настройки конвертации",
+    "Preset": "Пресет",
+    "Delete preset": "Удалить пресет",
+    "Save images alongside Markdown": "Извлекать изображения рядом с Markdown",
+    "Embedded images are saved in a folder ending in _media.":
+        "Для встроенных изображений создаётся папка с суффиксом _media.",
+    "PDF conversion reads the text layer only. Use Images for embedded pictures.":
+        "Из PDF в Markdown попадает только текстовый слой. Для встроенных картинок используйте раздел «Изображения».",
+    "Only embedded raster images are extracted from PDFs. Whole pages and vector graphics are skipped.":
+        "Из PDF извлекаются встроенные растровые изображения. Целые страницы и векторные схемы пропускаются.",
+    "Speech recognition": "Распознавание речи",
+    "MarkItDown sends audio to Google for speech recognition (en-US). This can include recordings inside ZIP archives. Continue only if you can share these recordings.":
+        "Для распознавания речи (en-US) MarkItDown отправляет аудио в Google. Это может касаться и записей в ZIP-архивах. Продолжайте, только если эти записи можно передавать сервису.",
     "Path to a file, or several files...": "Путь к файлу или несколько файлов...",
     "Select one or more files (Ctrl+O). Files can also be dropped onto the window.":
         "Выбрать один или несколько файлов (Ctrl+O). Файлы также можно перетащить в окно.",
@@ -123,6 +152,39 @@ RU: dict[str, str] = {
     "Select files": "Выбрать файлы",
     "Select a folder with files": "Выбрать папку с файлами",
     "{n} files: ": "{n} файлов: ",
+
+    # --- queue and results
+    "Document processing": "Обработка документов",
+    "Processing": "Обработка…",
+    "Processing file": "Обработка файла",
+    "Queued": "В очереди",
+    "In progress": "В работе",
+    "Done": "Готово",
+    "Failed": "Ошибка",
+    "Could not process this file": "Не удалось обработать файл",
+    "Skipped": "Пропущено",
+    "Cancelled": "Отменено",
+    "Queue": "Очередь",
+    "Results": "Результаты",
+    "Back": "Назад",
+    "No embedded images found": "Встроенные изображения не найдены",
+    "Source file unavailable": "Исходный файл недоступен",
+    "Protected source file": "Защита исходного файла",
+    "Processed {n} of {total}": "Обработано {n} из {total}",
+    "Processing complete": "Обработка завершена",
+    "Processing cancelled": "Обработка отменена",
+    "Files interrupted during processing may be incomplete.":
+        "Файлы, запись которых была прервана, могут быть неполными.",
+    "Completed with errors": "Готово с ошибками",
+    "Processing failed": "Ошибка обработки",
+    "Check the errors in Details. Go back to change the selection and retry.":
+        "Причины ошибок указаны в журнале «Подробнее». Нажмите «Назад», чтобы изменить список и повторить обработку.",
+    "Completed with skips": "Есть пропущенные файлы",
+    "All files skipped": "Все файлы пропущены",
+    "Check the source files and destination. Source files are protected.":
+        "Проверьте доступность файлов и путь сохранения. Исходные файлы защищены от перезаписи.",
+    "Successful — {ok} of {total}": "Успешно — {ok} из {total}",
+    "Cancelling": "Отмена…",
 
     # --- status log --------------------------------------------------------
     "Open the full conversion log": "Открыть полный лог конвертации",
@@ -288,7 +350,37 @@ RU: dict[str, str] = {
         "Сохранить их рядом под свободными именами или перезаписать?",
     "Save alongside": "Сохранить рядом",
 
-    # --- components dialog -------------------------------------------------
+    # --- components and integration ----------------------------------------
+    "The conversion core is included. Additional components can be installed separately.":
+        "Ядро входит в DocForge. Дополнительные компоненты можно установить по отдельности.",
+    "Conversion core": "Ядро конвертации",
+    "MarkItDown, Pandoc and PyMuPDF": "MarkItDown, Pandoc и PyMuPDF",
+    "PDF output with HTML and CSS styling": "Создание PDF с вёрсткой HTML и CSS",
+    "PDF via LaTeX, including formulas": "PDF через LaTeX, в том числе с формулами",
+    "Audio processing in MarkItDown": "Обработка аудио в MarkItDown",
+    "Installing component...": "Установка компонента…",
+    "Conversion core ready": "Ядро готово к работе",
+    "Check the conversion core": "Проверьте ядро конвертации",
+    "Check failed": "Сбой проверки",
+    "Built in": "Встроено",
+    "Source": "Источник",
+    "Location": "Расположение",
+    "Download": "Загрузка",
+    "Install to": "Папка установки",
+    "Windows integration": "Интеграция с Windows",
+    "Explorer shortcuts are available only to the current user. No administrator rights are needed.":
+        "Ярлыки Проводника доступны только текущему пользователю. Права администратора не нужны.",
+    "Explorer context menu": "Контекстное меню Проводника",
+    "Right-click a file to open it in DocForge.": "Открывать файл в DocForge по правому клику.",
+    "Send to menu": "Меню «Отправить»",
+    "Send multiple files to one DocForge window.": "Передавать несколько файлов в одно окно DocForge.",
+    "Removal options": "Подготовка к удалению",
+    "When running from source, only Explorer shortcuts are removed.":
+        "При запуске из исходников удаляются только ярлыки Проводника.",
+    "Remove Explorer shortcuts for this copy?": "Удалить ярлыки Проводника этой копии?",
+    "Please wait...": "Подождите…",
+    "Unsaved changes": "Есть несохранённые изменения",
+    "Current user": "Текущий пользователь",
     "DocForge — components": "DocForge — компоненты",
     "ffmpeg — audio and video in the MarkItDown tab":
         "ffmpeg — аудио и видео во вкладке MarkItDown",
@@ -341,8 +433,8 @@ RU: dict[str, str] = {
     "cancelled by the user": "отменено пользователем",
 
     # --- engine errors (core/pandoc.py) ------------------------------------
-    "the Chromium engine is not installed — install it from the Components dialog":
-        "движок Chromium не установлен — установите его в диалоге «Компоненты»",
+    "the Chromium engine is not installed — install it under Components":
+        "движок Chromium не установлен — установите его в разделе «Компоненты»",
     "PDF output needs a LaTeX engine — install MiKTeX (https://miktex.org), "
     "the app will find it automatically":
         "для вывода в PDF нужен LaTeX-движок — установите MiKTeX "
@@ -390,6 +482,9 @@ RU: dict[str, str] = {
         "Драйвер Playwright не найден. Установите Playwright или запустите 'playwright install chromium' вручную.",
 
     # --- UI & Theme --------------------------------------------------------
+    "Convert to Markdown": "Преобразование в Markdown",
+    "Conversion": "Конвертация",
+    "Image extraction": "Извлечение изображений",
     "Interface language": "Язык интерфейса",
     "Switch to light theme": "Переключить на светлую тему",
     "Switch to dark theme": "Переключить на тёмную тему",

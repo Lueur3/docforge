@@ -43,7 +43,7 @@ def verify_bundle(exe: Path, source: Path) -> dict:
             raise RuntimeError(f"Missing bundled resource: {name}")
     if not list((internal / "magika" / "models").rglob("model.onnx")):
         raise RuntimeError("Missing Magika model")
-    for name in ("index.html", "app.js", "styles.css"):
+    for name in ("index.html", "app.js", "styles.css", "logo.png", "crane.png"):
         if digest(internal / "docforge" / "dist_ui" / name) != digest(source / "docforge" / "dist_ui" / name):
             raise RuntimeError(f"Bundled UI differs from source: {name}")
     return {"source_id": manifest["source_id"], "python": manifest["python"],
@@ -375,7 +375,7 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         from docforge import __version__
         if state["version"] != __version__ or page.locator("#appVersion").inner_text() != f"v{__version__}":
             raise RuntimeError("API or displayed version differs from the Python package")
-        page.wait_for_function("path => document.querySelector('#panInputs').value === path",
+        page.wait_for_function("path => document.querySelector('#panInputs .source-info')?.title === path",
                                arg=str(fixture))
         page.locator('.nav-tab[data-tab="pandoc"]').click()
         page.locator("#pane-pandoc.active").wait_for()
@@ -389,7 +389,7 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         else:
             old_theme = state["settings"]["ui/theme"]
             expected_theme = "light" if old_theme == "dark" else "dark"
-            page.locator("#btnTheme").click()
+            page.locator(f'[data-set-theme="{expected_theme}"]').click()
             page.wait_for_function("t => document.documentElement.dataset.theme === t", arg=expected_theme)
             wait_until(lambda: json.loads((run / "data" / "settings.json").read_text(encoding="utf-8"))["ui/theme"] == expected_theme)
         page.screenshot(path=str(run / ("first.png" if first_session else "restart.png")))
@@ -426,6 +426,10 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         if not first_session and pdf_options and latex_bin is not None:
             from webview2_pdf_options import check_latex_options
             result["latex_options"] = check_latex_options(page, run)
+        if not first_session and interface:
+            page.locator("#btnComponents").click()
+            page.wait_for_function("() => document.querySelector('#btnCheckComponents').disabled")
+            result["close_during_component_check"] = True
         return result
 
 
@@ -541,6 +545,17 @@ def main() -> int:
         report["normal_launch"]["exit_code"] = app.exit_code
         if app.exit_code != 0:
             raise RuntimeError("Normal startup returned a nonzero exit code")
+        owner_file = args.exe.resolve().parent / ".docforge-owner.json"
+        owner = json.loads(owner_file.read_text(encoding="utf-8-sig"))
+        for folder in (run, normal):
+            if str(folder / "data") not in owner["profiles"]:
+                raise RuntimeError("Portable cleanup profile was not registered")
+            log_text = (folder / "data/logs/docforge.log").read_text(encoding="utf-8")
+            for message in ("Cannot register cleanup ownership", "ObjectDisposedException",
+                            "Timed out waiting for the UI", "Could not finish pending UI requests"):
+                if message in log_text:
+                    raise RuntimeError(f"Startup or close failure in {folder}: {message}")
+        report["portable_profiles_registered"] = True
         report["success"] = True
     except Exception:
         report["error"] = traceback.format_exc()

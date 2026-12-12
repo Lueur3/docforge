@@ -15,14 +15,17 @@
     highlightStyles: [],
     presets: {},
     builtinPresetNames: [],
-    components: {},
+    components: {checking: true},
+    checkError: '',
+    closing: false,
     installation: {active: false, status: 'idle'},
     installStarting: false,
     installCancelling: false,
     recent: { markitdown: [], pandoc: [], images: [] },
     logFile: '',
-    conflictPending: null, // Holds arguments when conflict dialog is shown
     runningTab: null,
+    queue: null,
+    showingQueue: false,
     starting: false,
     cancelling: false,
     initialized: false,
@@ -32,12 +35,10 @@
     tabs: {
       markitdown: {
         inputs: [],
-        output: '',
         extractImages: true,
       },
       pandoc: {
         inputs: [],
-        output: '',
         format: 'md',
         toc: false,
         numberSections: false,
@@ -48,7 +49,6 @@
       },
       images: {
         inputs: [],
-        output: '',
       },
     },
   };
@@ -74,6 +74,7 @@
     document.querySelectorAll('[data-tooltip]').forEach((el) => {
       const key = el.getAttribute('data-tooltip');
       el.title = t(key);
+      if (el.classList.contains('btn-icon')) el.setAttribute('aria-label', el.title);
     });
     document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
       const key = el.getAttribute('data-i18n-placeholder');
@@ -83,54 +84,51 @@
     renderHighlightStyles();
     renderPresets();
     updateRecentMenus();
-    updateSummaries();
-    updateComponentsBadge();
+    for (const tab of Object.keys(forms)) renderSources(tab);
+    renderComponents();
+    renderInstallation();
     applyTheme(state.theme);
-
-    const isMidBatch = state.tabs.markitdown.inputs.length > 1;
-    dom.midOutputLabel.textContent = isMidBatch ? t('Output folder:') : t('Output file (.md):');
-
-    const isPanBatch = state.tabs.pandoc.inputs.length > 1;
-    dom.panOutputLabel.textContent = isPanBatch ? t('Output folder:') : t('Output file:');
-
-    const isImgBatch = state.tabs.images.inputs.length > 1;
-    dom.imgDestLabel.textContent = isImgBatch ? t('Folder for the per-file image folders:') : t('Image folder:');
 
     if (dom.btnToggleLogArrow) {
       dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden') ? '▾' : '▴';
     }
     renderBatchButtons();
-    if (!dom.btnOpenResult.classList.contains('hidden')) {
-      dom.btnOpenResultText.textContent = t(dom.btnOpenResult.dataset.isDir === 'true' ? 'Open folder' : 'Open file');
+    if (state.queue) {
+      state.queue.jobs.forEach(renderJob);
+      renderQueueSummary();
     }
   }
 
   // ----------------------------------------------------------- DOM Selectors
 
+  for (const picker of document.querySelectorAll('.source-picker')) {
+    picker.append(document.getElementById('sourcePicker').content.cloneNode(true));
+    for (const el of picker.querySelectorAll('[data-control]')) {
+      el.id = picker.dataset.prefix + el.dataset.control;
+    }
+  }
+
   const dom = {
+    modalAudio: document.getElementById('modalAudio'),
     // Nav
     navTabs: document.getElementById('navTabs'),
     panes: {
       markitdown: document.getElementById('pane-markitdown'),
       pandoc: document.getElementById('pane-pandoc'),
       images: document.getElementById('pane-images'),
+      components: document.getElementById('pane-components'),
+      integration: document.getElementById('pane-integration'),
     },
     appVersion: document.getElementById('appVersion'),
     langBtn: document.getElementById('langBtn'),
     langMenu: document.getElementById('langMenu'),
-    btnTheme: document.getElementById('btnTheme'),
-    themeIconSun: document.getElementById('themeIconSun'),
-    themeIconMoon: document.getElementById('themeIconMoon'),
+    themeButtons: document.querySelectorAll('[data-set-theme]'),
+    pageTitle: document.getElementById('pageTitle'),
     componentsIndicator: document.getElementById('componentsIndicator'),
     btnComponents: document.getElementById('btnComponents'),
     btnIntegration: document.getElementById('btnIntegration'),
 
     // MarkItDown
-    midInputs: document.getElementById('midInputs'),
-    midBrowseFiles: document.getElementById('midBrowseFiles'),
-    midBrowseFolder: document.getElementById('midBrowseFolder'),
-    midRecentBtn: document.getElementById('midRecentBtn'),
-    midRecentMenu: document.getElementById('midRecentMenu'),
     midOutput: document.getElementById('midOutput'),
     midOutputLabel: document.getElementById('midOutputLabel'),
     midBrowseOutput: document.getElementById('midBrowseOutput'),
@@ -138,11 +136,6 @@
     midConvertBtn: document.getElementById('midConvertBtn'),
 
     // Pandoc
-    panInputs: document.getElementById('panInputs'),
-    panBrowseFiles: document.getElementById('panBrowseFiles'),
-    panBrowseFolder: document.getElementById('panBrowseFolder'),
-    panRecentBtn: document.getElementById('panRecentBtn'),
-    panRecentMenu: document.getElementById('panRecentMenu'),
     panFormatSelect: document.getElementById('panFormatSelect'),
     panOutput: document.getElementById('panOutput'),
     panOutputLabel: document.getElementById('panOutputLabel'),
@@ -162,15 +155,18 @@
     panConvertBtn: document.getElementById('panConvertBtn'),
 
     // Images
-    imgInputs: document.getElementById('imgInputs'),
-    imgBrowseFiles: document.getElementById('imgBrowseFiles'),
-    imgBrowseFolder: document.getElementById('imgBrowseFolder'),
-    imgRecentBtn: document.getElementById('imgRecentBtn'),
-    imgRecentMenu: document.getElementById('imgRecentMenu'),
     imgDest: document.getElementById('imgDest'),
     imgDestLabel: document.getElementById('imgDestLabel'),
     imgBrowseDest: document.getElementById('imgBrowseDest'),
     imgExtractBtn: document.getElementById('imgExtractBtn'),
+
+    queue: document.getElementById('queue'),
+    queueTitle: document.getElementById('queueTitle'),
+    queueList: document.getElementById('queueList'),
+    queueDirectory: document.getElementById('queueDirectory'),
+    queueNote: document.getElementById('queueNote'),
+    btnQueueBack: document.getElementById('btnQueueBack'),
+    btnShowQueue: document.getElementById('btnShowQueue'),
 
     // Status Card & Logs
     progressWrap: document.getElementById('progressWrap'),
@@ -201,19 +197,11 @@
     btnConflictOverwrite: document.getElementById('btnConflictOverwrite'),
     btnConflictRename: document.getElementById('btnConflictRename'),
 
-    modalComponents: document.getElementById('modalComponents'),
-    btnCloseComponents: document.getElementById('btnCloseComponents'),
-    btnDismissComponents: document.getElementById('btnDismissComponents'),
+    btnCheckComponents: document.getElementById('btnCheckComponents'),
     btnCancelInstall: document.getElementById('btnCancelInstall'),
-    badgeCore: document.getElementById('badgeCore'),
-    badgeFfmpeg: document.getElementById('badgeFfmpeg'),
-    badgeMiktex: document.getElementById('badgeMiktex'),
-    badgeChromium: document.getElementById('badgeChromium'),
     setupProgressBox: document.getElementById('setupProgressBox'),
     setupStatusText: document.getElementById('setupStatusText'),
 
-    modalIntegration: document.getElementById('modalIntegration'),
-    btnCloseIntegration: document.getElementById('btnCloseIntegration'),
     btnDismissIntegration: document.getElementById('btnDismissIntegration'),
     btnApplyIntegration: document.getElementById('btnApplyIntegration'),
     chkContextMenu: document.getElementById('chkContextMenu'),
@@ -245,7 +233,7 @@
       state.presets = data.presets || {};
       state.builtinPresetNames = data.builtin_preset_names || [];
       state.recent = data.recent || { markitdown: [], pandoc: [], images: [] };
-      state.components = data.components || {};
+      state.components = data.components || {checking: true};
       state.platform = data.platform || 'win32';
       state.logFile = data.log_file || '';
 
@@ -283,7 +271,7 @@
       applyLanguage(state.language);
       state.theme = (data.settings && data.settings['ui/theme']) || 'dark';
       applyTheme(state.theme);
-      setStatus(t('Ready'));
+      setStatus(() => t('Ready'));
       if (data.batch?.tab) {
         state.runningTab = data.batch.tab;
         state.cancelling = data.batch.status === 'cancelling' || data.batch.status === 'closing';
@@ -295,7 +283,7 @@
       refreshComponents();
     } catch (e) {
       console.error('Initialization error:', e);
-      setStatus(t('Could not initialize the application. Restart it and check the log.'), 'error');
+      setStatus(() => t('Could not initialize the application. Restart it and check the log.'), 'error');
     }
   }
 
@@ -306,19 +294,14 @@
     document.documentElement.lang = lang;
     dom.langBtn.textContent = lang.toUpperCase();
     applyTranslations();
+    renderStatus();
   }
 
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.setAttribute('data-theme', theme);
-    if (theme === 'dark') {
-      dom.themeIconSun.classList.remove('hidden');
-      dom.themeIconMoon.classList.add('hidden');
-      dom.btnTheme.title = t('Switch to light theme');
-    } else {
-      dom.themeIconSun.classList.add('hidden');
-      dom.themeIconMoon.classList.remove('hidden');
-      dom.btnTheme.title = t('Switch to dark theme');
+    for (const button of dom.themeButtons) {
+      button.setAttribute('aria-pressed', button.dataset.setTheme === theme);
     }
   }
 
@@ -330,10 +313,75 @@
     return t('{n} files: ', { n: paths.length }) + names + tail;
   }
 
-  function updateSummaries() {
-    dom.midInputs.value = summarizePaths(state.tabs.markitdown.inputs);
-    dom.panInputs.value = summarizePaths(state.tabs.pandoc.inputs);
-    dom.imgInputs.value = summarizePaths(state.tabs.images.inputs);
+  function showProposedName(el, name) {
+    el.textContent = name || '';
+    el.title = t('Suggested name before conflict resolution') + '\n' + el.textContent;
+  }
+
+  function extensionLabel(name) {
+    return name.includes('.') ? name.split('.').pop().toUpperCase().slice(0, 4) : '';
+  }
+
+  function renderSources(tab) {
+    const { picker, list, files, label, singleLabel, batchLabel } = forms[tab];
+    const { inputs, names } = state.tabs[tab];
+    const single = inputs.length === 1;
+    const batch = inputs.length > 1;
+    picker.classList.toggle('single', single);
+    picker.classList.toggle('batch', batch);
+    const title = t(single ? 'Source file' : 'Source files');
+    picker.querySelector('h2').textContent = title;
+    list.setAttribute('aria-label', title);
+    picker.querySelector('.source-count').textContent = inputs.length;
+    picker.querySelector('small').textContent = (state.inputExtensions[tab] || []).join('\u00a0· ').toUpperCase();
+    files.querySelector('span').textContent = t(single ? 'Browse' : 'Files');
+    files.title = t(batch ? 'Add files' : 'Select files');
+    label.textContent = t(batch ? batchLabel : singleLabel);
+    if (tab === 'markitdown') {
+      document.getElementById('midPdfNote').classList.toggle('hidden', !inputs.some(p => /\.pdf$/i.test(p)));
+    }
+
+    const rows = document.createDocumentFragment();
+    const filenames = inputs.map(fileName);
+    const duplicates = duplicateNames(filenames);
+    inputs.forEach((path, index) => {
+      const row = document.getElementById('sourceRow').content.firstElementChild.cloneNode(true);
+      const name = filenames[index];
+      row.querySelector('.paper').textContent = extensionLabel(name);
+      row.querySelector('.source-name').textContent = name;
+      row.querySelector('.source-info').title = path;
+      if (single || duplicates.has(name)) {
+        row.querySelector('.source-dir').textContent = path.slice(0, -name.length).replace(/[\\/]$/, '');
+      }
+      if (batch) {
+        showProposedName(row.querySelector('.proposed span'), names?.[index]);
+      }
+      const remove = row.querySelector('.remove-source');
+      remove.title = t('Remove from selection') + ' · ' + path;
+      remove.setAttribute('aria-label', remove.title);
+      remove.disabled = state.runningTab === tab;
+      remove.onclick = () => {
+        setInputs(tab, inputs.filter((_, i) => i !== index), { keepFolder: true });
+        const next = list.children[Math.min(index, list.children.length - 1)];
+        (next?.querySelector('.remove-source') || files).focus();
+      };
+      rows.append(row);
+    });
+    list.replaceChildren(rows);
+  }
+
+  function fileName(path) {
+    return path.split(/[\\/]/).pop();
+  }
+
+  function duplicateNames(filenames) {
+    const seen = new Set();
+    const duplicates = new Set();
+    for (const name of filenames) {
+      if (seen.has(name)) duplicates.add(name);
+      seen.add(name);
+    }
+    return duplicates;
   }
 
   function renderFormats() {
@@ -391,7 +439,8 @@
     const name = dom.panPresetSelect.value;
     const isBuiltin = state.builtinPresetNames.includes(name);
     dom.panDeletePresetBtn.disabled = !name || isBuiltin;
-    dom.panActivePresetName.textContent = name ? `[${isBuiltin ? t(name) : name}]` : '';
+    dom.panActivePresetName.textContent = isBuiltin ? t(name) : name;
+    dom.panActivePresetName.title = dom.panActivePresetName.textContent;
   }
 
   function togglePdfOptions(show) {
@@ -420,34 +469,62 @@
     document.getElementById('panOptionsNote').textContent = note;
   }
 
+  function serviceStatus(id, message, kind = '') {
+    const label = document.getElementById(id);
+    label.textContent = message;
+    label.title = message;
+    label.previousElementSibling.className = 'status-dot ' + kind;
+  }
+
   function updateComponentsBadge() {
     const c = state.components;
-    for (const button of document.querySelectorAll('.component-install')) {
-      const option = c.install_options?.[button.dataset.component];
-      button.disabled = !!c.checking || state.installStarting || state.installation.active || !option?.available;
-      button.title = t(option?.reason || '');
-    }
-    const ready = !!c.core && !c.checking;
+    const busy = state.installStarting || state.installation.active;
+    const checking = c.checking && !state.checkError;
+    const ready = !!c.core && !checking && !state.checkError;
     dom.componentsIndicator.className = 'status-indicator' + (ready ? ' ready' : '');
-    if (c.checking) {
-      for (const badge of [dom.badgeCore, dom.badgeFfmpeg, dom.badgeMiktex, dom.badgeChromium]) {
-        badge.className = 'badge';
-        badge.textContent = t('Checking...');
-      }
-      return;
+    dom.btnCheckComponents.disabled = !!checking || busy;
+    dom.btnCheckComponents.classList.toggle('hidden', !!state.installation.active);
+    const message = busy ? 'Installing component...' : checking ? 'Checking local operations...'
+      : ready ? 'Conversion core ready' : 'Check the conversion core';
+    serviceStatus('componentsCheckStatus', state.checkError || t(message),
+      busy || checking ? 'active' : ready ? 'success' : 'warning');
+
+    for (const button of document.querySelectorAll('.component-install')) {
+      const name = button.dataset.component;
+      const option = c.install_options?.[name];
+      const show = !checking && !state.checkError && !c[name] && option?.available;
+      button.classList.toggle('hidden', !show);
+      button.disabled = !show || busy || !!state.runningTab || state.starting;
+      const label = {ffmpeg: 'Install ffmpeg', chromium: 'Install Chromium', miktex: 'Install separate MiKTeX'};
+      button.setAttribute('aria-label', t(label[name]));
+      button.title = t(state.runningTab ? 'Wait for the conversion to finish before installing components.' : label[name]);
+      button.previousElementSibling.classList.toggle('hidden', !!show);
     }
+  }
 
+  function renderComponents() {
+    const c = state.components;
     const details = c.details || {};
-    const core = ['markitdown', 'pandoc', 'pymupdf'].map(name => details[name]).filter(Boolean);
-    setComponentBadge(dom.badgeCore, c.core, core.some(item => item.status === 'broken'));
-    setComponentBadge(dom.badgeFfmpeg, c.ffmpeg, details.ffmpeg?.status === 'broken');
-    setComponentBadge(dom.badgeMiktex, c.miktex, details.miktex?.status === 'broken');
-    setComponentBadge(dom.badgeChromium, c.chromium, details.chromium?.status === 'broken');
-    renderComponentDetails('componentCoreDetails', core);
-    renderComponentDetails('componentFfmpegDetails', [details.ffmpeg]);
-    renderComponentDetails('componentMiktexDetails', [details.miktex]);
-    renderComponentDetails('componentChromiumDetails', [details.chromium]);
-
+    const groups = {
+      Core: ['markitdown', 'pandoc', 'pymupdf'],
+      Chromium: ['chromium'], Miktex: ['miktex'], Ffmpeg: ['ffmpeg'],
+    };
+    for (const [group, names] of Object.entries(groups)) {
+      const items = names.map(name => details[name]).filter(Boolean);
+      const badge = document.getElementById('badge' + group);
+      const ready = c[group.toLowerCase()];
+      const bundled = group === 'Core' && items.every(item => item.ownership === 'bundled');
+      const broken = items.some(item => item.status === 'broken');
+      badge.className = 'badge';
+      if (state.checkError || c.checking) {
+        badge.textContent = t(state.checkError ? 'Check failed' : 'Checking...');
+      } else {
+        badge.classList.add(ready ? 'success' : 'warning');
+        badge.textContent = t(ready ? (bundled ? 'Built in' : 'Ready') : (broken ? 'Needs attention' : 'Not found'));
+      }
+      renderComponentDetails('component' + group + 'Details', items);
+    }
+    updateComponentsBadge();
   }
 
   function renderComponentDetails(id, items) {
@@ -456,42 +533,42 @@
     const owners = {bundled: 'Included with DocForge', managed: 'Installed by DocForge',
       system: 'Existing shared installation', unknown: 'Ownership not confirmed'};
     const statuses = {ready: 'Ready', missing: 'Not found', broken: 'Needs attention', checking: 'Checking...'};
-    for (const item of items.filter(Boolean)) {
-      const entry = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = `${item.id}: ${t(statuses[item.status])} · ${t(owners[item.ownership])}`;
-      entry.append(summary);
+    for (const item of items) {
+      const entry = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = [item.id, item.version, t(statuses[item.status])].filter(Boolean).join(' · ');
+      entry.append(title);
       const option = state.components.install_options?.[item.id];
-      for (const value of [item.version, item.path, item.source, option?.source, option?.destination, option?.reason]) {
+      const lines = [
+        [null, item.status === 'ready' || item.status === 'broken' ? t(owners[item.ownership]) : ''],
+        ['Location', item.path], ['Source', t(item.source)],
+      ];
+      if (option && item.status !== 'ready') {
+        lines.push(['Download', option.source], ['Install to', option.destination], [null, t(option.reason)]);
+      }
+      for (const [label, value] of lines) {
         if (!value) continue;
         const line = document.createElement('div');
-        line.textContent = t(value);
+        line.textContent = label ? t(label) + ': ' + value : value;
         entry.append(line);
       }
-      container.append(entry);
       if (item.detail) {
         const error = document.createElement('div');
         error.className = 'component-error';
         error.textContent = t(item.detail);
-        container.append(error);
+        entry.append(error);
       }
-    }
-  }
-
-  function setComponentBadge(el, ok, broken = false) {
-    if (ok) {
-      el.className = 'badge success';
-      el.textContent = t('Ready');
-    } else {
-      el.className = 'badge warning';
-      el.textContent = t(broken ? 'Needs attention' : 'Not found');
+      container.append(entry);
     }
   }
 
   function updateRecentMenus() {
-    renderRecentMenu(dom.midRecentMenu, state.recent.markitdown, (paths) => setInputs('markitdown', paths));
-    renderRecentMenu(dom.panRecentMenu, state.recent.pandoc, (paths) => setInputs('pandoc', paths));
-    renderRecentMenu(dom.imgRecentMenu, state.recent.images, (paths) => setInputs('images', paths));
+    for (const [tab, form] of Object.entries(forms)) {
+      renderRecentMenu(form.menu, state.recent[tab], paths => {
+        setInputs(tab, paths);
+        form.recent.focus();
+      });
+    }
   }
 
   function renderRecentMenu(container, recentList, onSelect) {
@@ -518,41 +595,55 @@
 
   // ------------------------------------------------------------- Input Actions
 
-  const outputRevisions = { markitdown: 0, pandoc: 0, images: 0 };
+  const forms = {
+    markitdown: { field: dom.midOutput, browse: dom.midBrowseOutput, label: dom.midOutputLabel,
+      singleLabel: 'Markdown file', batchLabel: 'Markdown folder' },
+    pandoc: { field: dom.panOutput, browse: dom.panBrowseOutput, label: dom.panOutputLabel,
+      singleLabel: 'Output file', batchLabel: 'Output folder' },
+    images: { field: dom.imgDest, browse: dom.imgBrowseDest, label: dom.imgDestLabel,
+      singleLabel: 'Image folder', batchLabel: 'Image folder' },
+  };
 
-  async function setInputs(tab, paths) {
-    if (!paths || paths.length === 0) return;
-    const revision = ++outputRevisions[tab];
-    state.tabs[tab].inputs = paths;
+  function outputExtension(tab) {
+    if (tab === 'pandoc') return state.tabs.pandoc.format;
+    return tab === 'images' ? '' : 'md';
+  }
+
+  async function setInputs(tab, paths, { keepFolder = false, remember = true } = {}) {
+    const form = forms[tab];
+    const selection = state.tabs[tab];
+    const folder = keepFolder && selection.inputs.length > 1 ? form.field.value.trim() : '';
+    const revision = ++form.revision;
+    form.edited = false;
+    selection.inputs = paths;
+    selection.names = [];
+    // A replacement selection invalidates any previous consent or overwrite choice.
+    if (dom.modalAudio.open) dom.modalAudio.close('cancel');
+    if (dom.modalConflict.open) dom.modalConflict.close();
+    setOutput(form.field, paths.length > 1 ? folder : '');
     if (tab === 'pandoc') updatePandocOptions();
-    updateSummaries();
-    window.pywebview.api.remember_inputs(tab, paths).then(recent => {
-      state.recent[tab] = recent;
-      updateRecentMenus();
-    }).catch(e => setStatus(String(e), 'error'));
-
-    // Auto-update output path
-    const ext = tab === 'pandoc' ? state.tabs.pandoc.format : (tab === 'images' ? '' : 'md');
+    renderSources(tab);
+    if (!keepFolder) form.list.scrollTop = 0;
+    if (!paths.length) return;
+    if (remember) {
+      window.pywebview.api.remember_inputs(tab, paths).then(recent => {
+        if (selection.inputs !== paths) return;
+        state.recent[tab] = recent;
+        updateRecentMenus();
+      }).catch(e => setStatus(String(e), 'error'));
+    }
     try {
-      const res = await window.pywebview.api.compute_output_path(paths, tab, ext);
-      if (outputRevisions[tab] !== revision) return;
-      if (res && res.path) {
-        state.tabs[tab].output = res.path;
-        if (tab === 'markitdown') {
-          dom.midOutput.value = res.path;
-          dom.midOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file (.md):');
-        } else if (tab === 'pandoc') {
-          dom.panOutput.value = res.path;
-          dom.panOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file:');
-        } else if (tab === 'images') {
-          dom.imgDest.value = res.path;
-          dom.imgDestLabel.textContent = res.is_dir && paths.length > 1
-            ? t('Folder for the per-file image folders:')
-            : t('Image folder:');
-        }
+      const result = await window.pywebview.api.compute_output_path(paths, tab, outputExtension(tab), folder);
+      if (form.revision !== revision) return;
+      selection.names = result.names;
+      if (paths.length > 1) {
+        form.list.querySelectorAll('.proposed span').forEach((el, i) => {
+          showProposedName(el, result.names[i]);
+        });
       }
+      if (!form.edited) setOutput(form.field, result.path);
     } catch (e) {
-      console.error(e);
+      if (form.revision === revision) setStatus(String(e), 'error');
     }
   }
 
@@ -561,7 +652,7 @@
     let targetTab = tabHint;
     const ext = paths[0].split('.').pop().toLowerCase();
     if (state.activeTab === 'images' && state.inputExtensions.images?.includes(ext)) targetTab = 'images';
-    switchTab(targetTab);
+    switchTab(targetTab, false);
     return setInputs(targetTab, paths);
   }
 
@@ -576,20 +667,173 @@
     return incomingUpdates;
   }
 
-  function switchTab(tabId) {
+  function switchTab(tabId, showQueue = state.queue?.tab === tabId && !state.queue.result) {
+    const titles = {
+      markitdown: 'Convert to Markdown',
+      pandoc: 'Conversion',
+      images: 'Image extraction',
+      components: 'Components',
+      integration: 'Windows integration',
+    };
+    closeRecentMenus();
+    if (state.activeTab !== tabId || state.showingQueue !== showQueue) {
+      document.querySelector('.main-content').scrollTop = 0;
+    }
+    state.showingQueue = showQueue;
+    dom.queue.classList.toggle('hidden', !showQueue);
     state.activeTab = tabId;
+    dom.statusCard.classList.toggle('hidden', !forms[tabId]);
+    document.querySelector('.footer-right').classList.toggle('hidden', !forms[tabId]);
+    document.getElementById('componentActions').classList.toggle('hidden', tabId !== 'components');
+    document.getElementById('integrationActions').classList.toggle('hidden', tabId !== 'integration');
+    dom.pageTitle.dataset.i18n = showQueue ? 'Document processing' : titles[tabId];
+    dom.pageTitle.textContent = t(dom.pageTitle.dataset.i18n);
     document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
+      const selected = btn.dataset.tab === tabId;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', selected);
     });
     for (const [key, pane] of Object.entries(dom.panes)) {
-      pane.classList.toggle('active', key === tabId);
+      pane.classList.toggle('active', !showQueue && key === tabId);
     }
+    renderBatchButtons();
+  }
+
+  // The queue is a snapshot of the launched batch. Incoming files may change a form
+  // while that batch is running, so never match events against the current selection.
+  const jobStates = {
+    queued: ['Queued', 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 3'],
+    running: ['In progress', 'M3 11a9 9 0 1 1 5 9M3 5v6h6'],
+    done: ['Done', 'M3 12l6 6L21 6'],
+    failed: ['Failed', 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.2'],
+    skipped: ['Skipped', 'M4 12h13m-6-6 6 6-6 6M21 5v14'],
+    cancelled: ['Cancelled', 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 8l8 8m0-8-8 8'],
+  };
+
+  function renderJob(job) {
+    const row = dom.queueList.children[job.job_id];
+    const [label, icon] = jobStates[job.status];
+    row.dataset.status = job.status;
+    row.querySelector('.queue-state span').textContent = t(label);
+    row.querySelector('path').setAttribute('d', icon);
+    const open = row.querySelector('.queue-open');
+    const detail = row.querySelector('.queue-detail');
+    const path = job.output_path || '';
+    const name = fileName(path);
+    const empty = state.queue.tab === 'images' && job.images === 0;
+    const available = job.status === 'done' && !empty;
+    open.classList.toggle('hidden', !available);
+    detail.classList.toggle('hidden', available);
+    if (available) {
+      open.textContent = name;
+      open.title = path;
+      open.setAttribute('aria-label', t(state.queue.tab === 'images' ? 'Open folder' : 'Open file') + ' · ' + path);
+      open.onclick = () => openResult(path);
+    } else {
+      let text = name;
+      if (empty) text = t('No embedded images found');
+      if (job.status === 'failed') text = t('Could not process this file');
+      if (job.status === 'skipped') {
+        text = t(job.reason === 'missing' ? 'Source file unavailable' : 'Protected source file');
+      }
+      detail.textContent = text;
+      detail.title = job.message || path;
+    }
+  }
+
+  function renderQueueSummary() {
+    const { jobs, result, processed } = state.queue;
+    const total = jobs.length;
+    const waiting = !result && total === 1;
+    const percent = Math.floor(processed * 100 / total);
+    dom.progressBar.classList.toggle('indeterminate', waiting);
+    dom.progressBar.style.width = waiting ? '' : percent + '%';
+    if (waiting) dom.progressWrap.removeAttribute('aria-valuenow');
+    else dom.progressWrap.setAttribute('aria-valuenow', percent);
+
+    let title = waiting ? t('Processing file') : t('Processed {n} of {total}', {n: processed, total});
+    let count = waiting ? '' : percent + '%';
+    let note = '';
+    if (result) {
+      const { ok, failed, cancelled, skipped_count } = result;
+      title = t('Processing complete');
+      if (cancelled) {
+        title = t('Processing cancelled');
+        note = t('Files interrupted during processing may be incomplete.');
+      } else if (failed) {
+        title = t(ok ? 'Completed with errors' : 'Processing failed');
+        note = t('Check the errors in Details. Go back to change the selection and retry.');
+      } else if (skipped_count) {
+        title = t(ok ? 'Completed with skips' : 'All files skipped');
+        note = t('Check the source files and destination. Source files are protected.');
+      } else if (!result.result_path) {
+        title = t('No embedded images found');
+      }
+      count = t('Successful — {ok} of {total}', {ok, total});
+    } else if (state.cancelling) {
+      title = t('Cancelling');
+    }
+    dom.queueTitle.textContent = title;
+    dom.progressCount.textContent = count;
+    dom.queueNote.classList.toggle('hidden', !note);
+    dom.queueNote.querySelector('span').textContent = note;
+  }
+
+  function displayQueue(plan, result = null) {
+    const { jobs, directory, tab } = plan;
+    state.queue = { ...plan, result, processed: jobs.filter(j => j.status === 'skipped').length };
+    dom.queueDirectory.textContent = directory;
+    dom.queueDirectory.title = directory;
+    dom.queueDirectory.parentElement.classList.toggle('hidden', !directory);
+    const rows = document.createDocumentFragment();
+    const duplicates = duplicateNames(jobs.map(j => fileName(j.input_path)));
+    for (const job of jobs) {
+      const row = document.getElementById('queueItem').content.firstElementChild.cloneNode(true);
+      const name = fileName(job.input_path);
+      row.querySelector('.paper').textContent = extensionLabel(name);
+      const parent = job.input_path.split(/[\\/]/).at(-2);
+      row.querySelector('.source-name').textContent = duplicates.has(name) && parent ? name + ' · ' + parent : name;
+      row.querySelector('.source-name').title = job.input_path;
+      rows.append(row);
+    }
+    dom.queueList.replaceChildren(rows);
+    jobs.forEach(renderJob);
+    renderQueueSummary();
+    switchTab(state.activeTab, state.activeTab === tab);
+  }
+
+  function finishQueue(result) {
+    const { tab, ok, failed, result_path, cancelled, cancelled_count, extra } = result;
+    const q = state.queue;
+    if (q && q.batch_id !== result.batch_id) return;
+    if (q) {
+      q.jobs = result.jobs;
+      q.result = result;
+      q.processed = result.jobs.length - cancelled_count;
+      q.jobs.forEach(renderJob);
+      renderQueueSummary();
+    }
+    setButtonRunning(tab, false);
+    if (cancelled) {
+      setStatus(() => t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.',
+        { n: cancelled_count, ok, failed }), 'warning');
+    } else if (failed || result.skipped_count) {
+      setStatus(() => dom.queueTitle.textContent, ok ? 'warning' : 'error');
+    } else if (!result_path) {
+      setStatus(() => t('No embedded images found'), 'warning');
+    } else {
+      setStatus(() => t('Done'), 'success');
+    }
+    if (result_path) appendLog(t('✓ Done: {ok} files → {path}', { ok, path: result_path }));
+    if (extra.extracted_images) appendLog(t('ℹ Images extracted: {n}', { n: extra.extracted_images }));
   }
 
   // ------------------------------------------------------- Conversion Commands
 
   async function startConversion(conflictMode = 'ask') {
     const tab = state.activeTab;
+    if (!forms[tab]) return;
+    const revision = forms[tab].revision;
     const tState = state.tabs[tab];
 
     if (state.starting || state.cancelling) return;
@@ -597,7 +841,7 @@
       if (state.runningTab === tab) {
         state.cancelling = true;
         renderBatchButtons();
-        setStatus(t('ℹ Cancelling — waiting for the files in progress...'));
+        setStatus(() => t('ℹ Cancelling — waiting for the files in progress...'));
         try {
           await window.pywebview.api.cancel_batch();
         } catch (e) {
@@ -606,29 +850,36 @@
           setStatus(String(e), 'error');
         }
       } else {
-        setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
+        setStatus(() => t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
       }
       return;
     }
 
+    if (state.showingQueue) return;
     if (!tState.inputs || tState.inputs.length === 0) {
-      setStatus(t('Select an input file.'), 'warning');
+      setStatus(() => t('Select an input file.'), 'warning');
       return;
     }
 
-    let target = '';
-    if (tab === 'markitdown') target = dom.midOutput.value.trim();
-    else if (tab === 'pandoc') target = dom.panOutput.value.trim();
-    else if (tab === 'images') target = dom.imgDest.value.trim();
-
+    const target = forms[tab].field.value.trim();
     if (!target) {
-      setStatus(t('Specify where to save the result.'), 'warning');
+      setStatus(() => t('Specify where to save the result.'), 'warning');
       return;
+    }
+
+    if (tab !== 'pandoc' && conflictMode === 'ask' &&
+        tState.inputs.some(path => /\.(mp3|wav|m4a|mp4|zip)$/i.test(path))) {
+      const dialog = dom.modalAudio;
+      const selection = tState.inputs;
+      dialog.returnValue = 'cancel';
+      dialog.showModal();
+      await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+      if (dialog.returnValue !== 'continue' || selection !== tState.inputs || state.activeTab !== tab) return;
     }
 
     state.starting = true;
-    setButtonRunning(tab, true);
     resetStatus();
+    setButtonRunning(tab, true);
 
     let res = null;
     try {
@@ -669,12 +920,17 @@
         state.runningTab = res.batch.tab;
         state.cancelling = res.batch.status === 'cancelling';
         renderBatchButtons();
-        setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
+        setStatus(() => t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
       } else if (res && res.status === 'conflict') {
         setButtonRunning(tab, false);
-        showConflictModal(res);
+        if (state.activeTab === tab && forms[tab].revision === revision) showConflictModal(res);
       } else if (res && res.status === 'error') {
         setButtonRunning(tab, false);
+        if (res.skipped?.length === tState.inputs.length && forms[tab].revision === revision) {
+          const jobs = res.skipped.map(item => ({ ...item, status: 'skipped' }))
+            .sort((a, b) => a.job_id - b.job_id);
+          displayQueue({ tab, jobs, directory: '' }, { ok: 0, failed: 0, skipped_count: jobs.length });
+        }
         setStatus(res.message, 'error');
         appendLog(`✗ ${res.message}`);
       }
@@ -692,38 +948,50 @@
     state.runningTab = running ? tab : null;
     if (!running) state.cancelling = false;
     renderBatchButtons();
-    if (running) {
-      dom.progressWrap.classList.add('active');
-      dom.progressBar.style.width = '0%';
-      dom.progressCount.textContent = '0%';
-      dom.statusDot.className = 'status-dot active';
-      dom.btnOpenResult.classList.add('hidden');
-    } else {
-      dom.progressWrap.classList.remove('active');
-    }
   }
 
   function renderBatchButtons() {
+    document.body.classList.toggle('converting', !!state.runningTab);
+    updateComponentsBadge();
+    renderIntegration();
+    const result = state.queue?.result;
+    const finished = state.showingQueue && !!result;
+    dom.btnShowQueue.classList.toggle('hidden', !state.queue || state.showingQueue);
+    dom.btnShowQueue.textContent = t(result ? 'Results' : 'Queue');
+    dom.btnQueueBack.classList.toggle('hidden', !finished);
+    dom.btnOpenResult.classList.toggle('hidden', !finished || !result.result_path || result.cancelled);
+    dom.btnOpenResultText.textContent = t(result?.result_is_dir ? 'Open folder' : 'Open file');
+    dom.btnOpenResult.title = result?.result_path || '';
     for (const [tab, btn] of Object.entries({markitdown: dom.midConvertBtn, pandoc: dom.panConvertBtn, images: dom.imgExtractBtn})) {
       const active = state.runningTab === tab;
+      forms[tab].list.querySelectorAll('.remove-source').forEach(button => { button.disabled = active; });
+      btn.classList.toggle('hidden', finished || state.activeTab !== tab);
       btn.classList.toggle('cancel', active);
       btn.disabled = state.starting || state.cancelling;
-      btn.textContent = active
+      btn.querySelector('span').textContent = active
         ? t(state.cancelling ? 'Cancelling — waiting for current files...' : 'Cancel')
         : t(tab === 'images' ? 'Extract images' : 'Convert');
     }
   }
 
-  function setStatus(text, type = 'normal') {
+  // Translate UI messages again on language changes. Keep raw backend errors intact.
+  let statusMessage = '';
+  function setStatus(message, type = 'normal') {
+    statusMessage = message;
+    dom.statusDot.className = 'status-dot ' + type;
+    renderStatus();
+  }
+
+  function renderStatus() {
+    const text = typeof statusMessage === 'function' ? statusMessage() : statusMessage;
     dom.statusText.textContent = text;
     dom.statusText.title = text;
-    dom.statusDot.className = 'status-dot ' + (type === 'error' ? 'error' : (type === 'success' ? 'success' : ''));
   }
 
   function resetStatus() {
     dom.logConsole.textContent = '';
-    dom.progressBar.style.width = '0%';
-    dom.btnOpenResult.classList.add('hidden');
+    state.queue = null;
+    setStatus(() => t('Processing'), 'active');
   }
 
   function appendLog(line) {
@@ -739,17 +1007,17 @@
   // ------------------------------------------------------------- Modal Handlers
 
   function showConflictModal(conflictData) {
-    state.conflictPending = conflictData;
     dom.conflictMessageText.textContent = t(
       'Conflicting results: {n} of {total}.\nSave alongside or overwrite existing results? Jobs with the same target will receive distinct names. Source files are always protected.',
       { n: conflictData.existing_count, total: conflictData.total_count }
     );
+    setStatus(() => t('Path conflict'), 'warning');
     dom.modalConflict.showModal();
   }
 
   dom.btnConflictCancel.onclick = () => {
     dom.modalConflict.close();
-    setStatus(t('ℹ Conversion cancelled.'), 'normal');
+    setStatus(() => t('ℹ Conversion cancelled.'), 'normal');
   };
 
   dom.btnConflictOverwrite.onclick = () => {
@@ -772,26 +1040,32 @@
     }
   });
 
-  // Theme Toggle
-  dom.btnTheme.onclick = async () => {
-    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
-    try {
-      await window.pywebview.api.save_setting('ui/theme', nextTheme);
-      applyTheme(nextTheme);
-    } catch (e) { setStatus(String(e), 'error'); }
-  };
+  for (const button of dom.themeButtons) {
+    button.onclick = async () => {
+      const theme = button.dataset.setTheme;
+      if (theme === state.theme) return;
+      try {
+        await window.pywebview.api.save_setting('ui/theme', theme);
+        applyTheme(theme);
+      } catch (e) { setStatus(String(e), 'error'); }
+    };
+  }
 
   // Language Menu
+  function setLanguageMenu(open) {
+    dom.langMenu.classList.toggle('show', open);
+    dom.langBtn.setAttribute('aria-expanded', open);
+  }
+
   dom.langBtn.onclick = (e) => {
     e.stopPropagation();
-    dom.langMenu.classList.toggle('show');
+    closeRecentMenus();
+    setLanguageMenu(!dom.langMenu.classList.contains('show'));
   };
 
   document.addEventListener('click', () => {
-    dom.langMenu.classList.remove('show');
-    dom.midRecentMenu.classList.remove('show');
-    dom.panRecentMenu.classList.remove('show');
-    dom.imgRecentMenu.classList.remove('show');
+    setLanguageMenu(false);
+    closeRecentMenus();
   });
 
   dom.langMenu.addEventListener('click', async (e) => {
@@ -805,77 +1079,83 @@
     }
   });
 
-  // MarkItDown Controls
-  dom.midInputs.onclick = () => dom.midBrowseFiles.click();
+  function setOutput(field, path) {
+    field.value = path;
+    field.title = path;
+  }
 
-  dom.midBrowseFiles.onclick = async () => {
-    const paths = await window.pywebview.api.browse_files('markitdown');
-    setInputs('markitdown', paths);
-  };
-
-  dom.midBrowseFolder.onclick = async () => {
-    const res = await window.pywebview.api.browse_folder('markitdown');
-    if (res && res.files && res.files.length > 0) {
-      setInputs('markitdown', res.files);
-    } else if (res && res.folder) {
-      setStatus(t('No supported files found in this folder.'), 'warning');
+  function closeRecentMenus() {
+    for (const { recent, menu } of Object.values(forms)) {
+      if (menu.contains(document.activeElement)) recent.focus();
+      recent.setAttribute('aria-expanded', 'false');
+      menu.classList.remove('show');
     }
-  };
+  }
 
-  dom.midBrowseOutput.onclick = async () => {
-    const isBatch = state.tabs.markitdown.inputs.length > 1;
-    const res = await window.pywebview.api.browse_output(dom.midOutput.value, isBatch, 'md');
-    if (res) { outputRevisions.markitdown++; dom.midOutput.value = res; }
-  };
-
-  dom.midRecentBtn.onclick = (e) => {
-    e.stopPropagation();
-    dom.midRecentMenu.classList.toggle('show');
-  };
+  for (const [tab, form] of Object.entries(forms)) {
+    const picker = dom.panes[tab].querySelector('.source-picker');
+    const control = name => picker.querySelector('[data-control="' + name + '"]');
+    const files = control('BrowseFiles');
+    const recent = control('RecentBtn');
+    const menu = control('RecentMenu');
+    Object.assign(form, { picker, files, recent, menu, list: control('Inputs'), revision: 0 });
+    recent.setAttribute('aria-controls', menu.id);
+    recent.onclick = e => {
+      e.stopPropagation();
+      const open = !menu.classList.contains('show');
+      setLanguageMenu(false);
+      closeRecentMenus();
+      recent.setAttribute('aria-expanded', open);
+      menu.classList.toggle('show', open);
+    };
+    picker.querySelector('.source-empty').onclick = () => files.click();
+    files.onclick = async () => {
+      const paths = await window.pywebview.api.browse_files(tab);
+      if (!paths.length) return;
+      const inputs = state.tabs[tab].inputs;
+      if (inputs.length > 1) {
+        setInputs(tab, [...new Set([...inputs, ...paths])], { keepFolder: true });
+      } else {
+        setInputs(tab, paths);
+      }
+    };
+    control('BrowseFolder').onclick = async () => {
+      const result = await window.pywebview.api.browse_folder(tab);
+      if (result?.files?.length) setInputs(tab, result.files);
+      else if (result?.folder) setStatus(() => t('No supported files found in this folder.'), 'warning');
+    };
+    form.browse.onclick = async () => {
+      const revision = form.revision;
+      const directory = tab === 'images' || state.tabs[tab].inputs.length > 1;
+      const result = await window.pywebview.api.browse_output(form.field.value, directory, outputExtension(tab));
+      if (result && revision === form.revision) {
+        form.edited = true;
+        setOutput(form.field, result);
+      }
+    };
+    form.field.oninput = () => {
+      form.edited = true;
+      form.field.title = form.field.value;
+    };
+  }
 
   dom.midConvertBtn.onclick = () => startConversion('ask');
+  dom.imgExtractBtn.onclick = () => startConversion('ask');
 
   // Pandoc Controls
-  dom.panInputs.onclick = () => dom.panBrowseFiles.click();
-
-  dom.panBrowseFiles.onclick = async () => {
-    const paths = await window.pywebview.api.browse_files('pandoc');
-    setInputs('pandoc', paths);
-  };
-
-  dom.panBrowseFolder.onclick = async () => {
-    const res = await window.pywebview.api.browse_folder('pandoc');
-    if (res && res.files && res.files.length > 0) {
-      setInputs('pandoc', res.files);
-    } else if (res && res.folder) {
-      setStatus(t('No supported files found in this folder.'), 'warning');
-    }
-  };
-
-  dom.panBrowseOutput.onclick = async () => {
-    const isBatch = state.tabs.pandoc.inputs.length > 1;
-    const res = await window.pywebview.api.browse_output(dom.panOutput.value, isBatch, state.tabs.pandoc.format);
-    if (res) { outputRevisions.pandoc++; dom.panOutput.value = res; }
-  };
-
-  dom.panRecentBtn.onclick = (e) => {
-    e.stopPropagation();
-    dom.panRecentMenu.classList.toggle('show');
-  };
-
   dom.panFormatSelect.onchange = (e) => {
     const ext = e.target.value;
     const changed = state.tabs.pandoc.format !== ext;
     state.tabs.pandoc.format = ext;
     togglePdfOptions(ext === 'pdf');
     if (changed && state.tabs.pandoc.inputs.length > 0) {
-      setInputs('pandoc', state.tabs.pandoc.inputs);
+      setInputs('pandoc', state.tabs.pandoc.inputs, { keepFolder: true, remember: false });
     }
     savePandocSettings();
   };
 
   dom.panSettingsToggle.onclick = () => {
-    dom.panSettingsCard.classList.toggle('open');
+    dom.panSettingsToggle.setAttribute('aria-expanded', dom.panSettingsCard.classList.toggle('open'));
   };
   dom.panEngineSelect.onchange = () => { updatePandocOptions(); savePandocSettings(); };
   dom.midExtractImages.onchange = () => window.pywebview.api.save_setting('markitdown/extract_images', dom.midExtractImages.checked)
@@ -906,6 +1186,7 @@
     updatePresetButtons();
     if (name && state.presets[name]) {
       const p = state.presets[name];
+      const changed = p.format && p.format !== state.tabs.pandoc.format;
       if (p.format) {
         state.tabs.pandoc.format = p.format;
         dom.panFormatSelect.value = p.format;
@@ -917,8 +1198,8 @@
       if (p.engine) dom.panEngineSelect.value = p.engine === 'xelatex' ? 'latex' : p.engine;
       if (p.margin) dom.panMargin.value = p.margin;
       updatePandocOptions();
-      if (state.tabs.pandoc.inputs.length > 0) {
-        setInputs('pandoc', state.tabs.pandoc.inputs);
+      if (changed && state.tabs.pandoc.inputs.length > 0) {
+        setInputs('pandoc', state.tabs.pandoc.inputs, { keepFolder: true, remember: false });
       }
     }
     savePandocSettings();
@@ -974,42 +1255,9 @@
 
   dom.panConvertBtn.onclick = () => startConversion('ask');
 
-  // Images Controls
-  dom.imgInputs.onclick = () => dom.imgBrowseFiles.click();
-
-  dom.imgBrowseFiles.onclick = async () => {
-    const paths = await window.pywebview.api.browse_files('images');
-    setInputs('images', paths);
-  };
-
-  dom.imgBrowseFolder.onclick = async () => {
-    const res = await window.pywebview.api.browse_folder('images');
-    if (res && res.files && res.files.length > 0) {
-      setInputs('images', res.files);
-    } else if (res && res.folder) {
-      setStatus(t('No supported files found in this folder.'), 'warning');
-    }
-  };
-
-  dom.imgBrowseDest.onclick = async () => {
-    const res = await window.pywebview.api.browse_output(dom.imgDest.value, true);
-    if (res) { outputRevisions.images++; dom.imgDest.value = res; }
-  };
-
-  dom.imgRecentBtn.onclick = (e) => {
-    e.stopPropagation();
-    dom.imgRecentMenu.classList.toggle('show');
-  };
-
-  dom.imgExtractBtn.onclick = () => startConversion('ask');
-
-  for (const [tab, field] of Object.entries({markitdown: dom.midOutput, pandoc: dom.panOutput, images: dom.imgDest})) {
-    field.addEventListener('input', () => outputRevisions[tab]++);
-  }
-
   // Details Log toggle
   dom.btnToggleLog.onclick = () => {
-    dom.logConsoleWrap.classList.toggle('hidden');
+    dom.btnToggleLog.setAttribute('aria-expanded', !dom.logConsoleWrap.classList.toggle('hidden'));
     if (dom.btnToggleLogArrow) {
       dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden')
         ? '▾'
@@ -1022,67 +1270,64 @@
     window.pywebview.api.open_log_folder();
   };
 
-  // Result open button
-  dom.btnOpenResult.onclick = async () => {
-    const target = dom.btnOpenResult.getAttribute('data-result');
-    if (target) {
-      const res = await window.pywebview.api.open_path(target);
+  async function openResult(path) {
+    if (!path) return;
+    try {
+      const res = await window.pywebview.api.open_path(path);
       if (res?.status === 'error') setStatus(res.message, 'error');
-    }
-  };
+    } catch (e) { setStatus(String(e), 'error'); }
+  }
 
-  // Components Modal
-  dom.btnComponents.onclick = async () => {
-    dom.modalComponents.showModal();
-    renderInstallation();
-    await refreshComponents();
+  dom.btnOpenResult.onclick = () => openResult(state.queue?.result?.result_path);
+  dom.btnQueueBack.onclick = () => {
+    switchTab(state.activeTab, false);
+    forms[state.activeTab].files.focus();
   };
+  dom.btnShowQueue.onclick = () => switchTab(state.queue.tab, true);
 
+  // Components
   let componentsCheck = null;
   function refreshComponents() {
-    if (componentsCheck) return componentsCheck;
-    componentsCheck = (async () => {
-    const status = document.getElementById('componentsCheckStatus');
-    const button = document.getElementById('btnCheckComponents');
-    button.disabled = true;
-    status.textContent = t('Checking local operations...');
+    if (componentsCheck || state.installation.active || state.installStarting || state.closing) return componentsCheck;
+    state.checkError = '';
     state.components = {...state.components, checking: true};
-    updateComponentsBadge();
-    try {
-      state.components = await window.pywebview.api.check_components();
-      state.installation = state.components.installation || {active: false, status: 'idle'};
-      updateComponentsBadge();
+    renderComponents();
+    componentsCheck = window.pywebview.api.check_components().then(data => {
+      state.components = data;
+      state.installation = data.installation || {active: false, status: 'idle'};
       renderInstallation();
       if (state.installation.active) pollInstallation();
-      status.textContent = t(state.installation.active ? 'Installation is running. You can close this dialog.' : 'Check complete. Expand a component for its version and location.');
-    } catch (error) {
-      status.textContent = String(error);
-    } finally {
-      button.disabled = !!state.installation.active;
+    }).catch(error => {
+      state.checkError = String(error);
+    }).finally(() => {
       componentsCheck = null;
-    }
-    })();
+      renderComponents();
+    });
     return componentsCheck;
   }
-  document.getElementById('btnCheckComponents').onclick = refreshComponents;
 
-  dom.btnCloseComponents.onclick = () => dom.modalComponents.close();
-  dom.btnDismissComponents.onclick = () => dom.modalComponents.close();
+  dom.btnCheckComponents.onclick = refreshComponents;
+  dom.btnComponents.onclick = () => {
+    switchTab('components');
+    renderInstallation();
+    return refreshComponents();
+  };
 
   function renderInstallation() {
     const install = state.installation;
     const selectedButton = document.querySelector(`.component-install[data-component="${install.component}"]`);
-    if (selectedButton) selectedButton.after(dom.setupProgressBox);
+    const row = selectedButton?.closest('.component-item');
+    if (row && dom.setupProgressBox.parentElement !== row) row.append(dom.setupProgressBox);
     dom.setupProgressBox.classList.toggle('hidden', install.status === 'idle');
     document.getElementById('setupProgressBar').classList.toggle('hidden', !install.active);
     dom.setupStatusText.textContent = `${install.component || ''}: ${state.installCancelling ? t('Cancelling installation...') : (install.message || '')}`;
     document.getElementById('setupErrorText').textContent = install.error || '';
     dom.btnCancelInstall.classList.toggle('hidden', !install.active);
     dom.btnCancelInstall.disabled = state.installCancelling;
-    document.getElementById('btnCheckComponents').disabled = !!install.active || !!state.components.checking;
+    renderIntegration();
     updateComponentsBadge();
     const phase = `${install.component}:${install.status}`;
-    if (dom.modalComponents.open && phase !== dom.setupProgressBox.dataset.phase && install.status !== 'idle') {
+    if (state.activeTab === 'components' && phase !== dom.setupProgressBox.dataset.phase && install.status !== 'idle') {
       dom.setupProgressBox.scrollIntoView({block: 'nearest'});
     }
     dom.setupProgressBox.dataset.phase = phase;
@@ -1090,7 +1335,7 @@
 
   let installationPoll = null;
   function pollInstallation() {
-    if (installationPoll) return;
+    if (installationPoll || state.closing) return;
     installationPoll = setTimeout(async () => {
       installationPoll = null;
       try {
@@ -1111,6 +1356,7 @@
   for (const button of document.querySelectorAll('.component-install')) {
     button.onclick = async () => {
       state.installStarting = true;
+      renderIntegration();
       updateComponentsBadge();
       try {
         const result = await window.pywebview.api.install_component(button.dataset.component);
@@ -1121,7 +1367,7 @@
           pollInstallation();
         }
       } catch (error) {
-        state.installation = {status: 'error', active: false, error: String(error)};
+        state.installation = {status: 'error', active: false, component: button.dataset.component, error: String(error)};
       } finally {
         state.installStarting = false;
         renderInstallation();
@@ -1136,47 +1382,86 @@
     pollInstallation();
   };
 
-  // Integration Modal
-  dom.btnIntegration.onclick = async () => {
-    const integration = await window.pywebview.api.get_windows_integration();
-    dom.chkContextMenu.checked = !!integration.context_menu;
-    dom.chkSendTo.checked = !!integration.sendto;
-    document.getElementById('cleanupData').checked = false;
-    document.getElementById('cleanupMiKTeX').checked = false;
-    document.getElementById('cleanupMiKTeX').closest('label').style.display =
-      integration.can_remove_miktex ? '' : 'none';
-    dom.modalIntegration.showModal();
+  // Explorer options are staged until Apply. Cleanup is always a separate action.
+  let integration = null;
+  let integrationRequest = null;
+  const removal = document.getElementById('removal');
+  const cleanupData = document.getElementById('cleanupData');
+  const cleanupMiKTeX = document.getElementById('cleanupMiKTeX');
+  const prepareRemoval = document.getElementById('btnPrepareRemoval');
+  const integrationError = document.getElementById('integrationError');
+
+  function renderIntegration() {
+    const busy = !!integrationRequest;
+    const dirty = integration && (dom.chkContextMenu.checked !== integration.context_menu ||
+      dom.chkSendTo.checked !== integration.sendto);
+    dom.chkContextMenu.disabled = dom.chkSendTo.disabled = busy || !integration;
+    dom.btnApplyIntegration.disabled = dom.btnDismissIntegration.disabled = busy || !dirty;
+    prepareRemoval.disabled = busy || !integration || !!state.runningTab || state.installStarting || state.installation.active;
+    cleanupData.disabled = cleanupMiKTeX.disabled = busy || !integration;
+    document.getElementById('removalNote').textContent = !integration ? '' : t(integration.can_cleanup_data
+      ? 'Prepare for removal closes this copy, removes its Explorer shortcuts and verified private components. Unknown files are kept.'
+      : 'When running from source, only Explorer shortcuts are removed.');
+    const message = busy ? 'Please wait...' : integrationError.textContent ? 'Integration error'
+      : dirty ? 'Unsaved changes' : 'Current user';
+    serviceStatus('integrationStatus', t(message), busy ? 'active' : integrationError.textContent ? 'error' : dirty ? 'warning' : '');
+  }
+
+  function resetIntegration() {
+    dom.chkContextMenu.checked = !!integration?.context_menu;
+    dom.chkSendTo.checked = !!integration?.sendto;
+    renderIntegration();
+  }
+
+  function requestIntegration(action) {
+    if (integrationRequest || state.closing) return integrationRequest;
+    integrationError.textContent = '';
+    integrationRequest = action().then(async result => {
+      if (result.status === 'preparing') {
+        await window.pywebview.api.on_closing();
+      } else if (result.status === 'error') {
+        integrationError.textContent = result.message;
+      } else {
+        integration = {...integration, ...result};
+        cleanupData.closest('label').classList.toggle('hidden', !integration.can_cleanup_data);
+        cleanupMiKTeX.closest('label').classList.toggle('hidden', !integration.can_remove_miktex);
+        resetIntegration();
+      }
+    }).catch(error => {
+      integrationError.textContent = String(error);
+    }).finally(() => {
+      integrationRequest = null;
+      renderIntegration();
+      if (state.activeTab === 'integration' && integrationError.textContent) {
+        integrationError.scrollIntoView({block: 'nearest'});
+      }
+    });
+    renderIntegration();
+    return integrationRequest;
+  }
+
+  dom.btnIntegration.onclick = () => {
+    if (state.activeTab === 'integration' && integration) return;
+    switchTab('integration');
+    removal.open = false;
+    cleanupData.checked = cleanupMiKTeX.checked = false;
+    if (integrationRequest) return integrationRequest;
+    integration = null;
+    resetIntegration();
+    return requestIntegration(() => window.pywebview.api.get_windows_integration());
   };
+  dom.chkContextMenu.onchange = dom.chkSendTo.onchange = renderIntegration;
+  dom.btnDismissIntegration.onclick = resetIntegration;
+  dom.btnApplyIntegration.onclick = () => requestIntegration(() =>
+    window.pywebview.api.set_windows_integration(dom.chkContextMenu.checked, dom.chkSendTo.checked));
 
-  document.getElementById('btnPrepareRemoval').onclick = async () => {
-    if (!confirm(t('Start cleanup with the selected options?') + '\n' +
-                 t('Cleanup report') + ' — %TEMP%\\DocForge-cleanup-*.json')) return;
-    const res = await window.pywebview.api.prepare_removal(
-      document.getElementById('cleanupData').checked,
-      document.getElementById('cleanupMiKTeX').checked);
-    if (res.status === 'preparing') {
-      await window.pywebview.api.on_closing();
-      return;
-    }
-    if (res.status === 'ok') {
-      dom.chkContextMenu.checked = res.context_menu;
-      dom.chkSendTo.checked = res.sendto;
-    } else { alert(res.message); }
-  };
-
-  dom.btnCloseIntegration.onclick = () => dom.modalIntegration.close();
-  dom.btnDismissIntegration.onclick = () => dom.modalIntegration.close();
-
-  dom.btnApplyIntegration.onclick = async () => {
-    const res = await window.pywebview.api.set_windows_integration(
-      dom.chkContextMenu.checked,
-      dom.chkSendTo.checked
-    );
-    if (res && res.status === 'ok') {
-      dom.modalIntegration.close();
-    } else if (res && res.message) {
-      alert(res.message);
-    }
+  prepareRemoval.onclick = () => {
+    const prompt = integration.can_cleanup_data
+      ? t('Start cleanup with the selected options?') + '\n' + t('Cleanup report') + ' — %TEMP%\\DocForge-cleanup-*.json'
+      : t('Remove Explorer shortcuts for this copy?');
+    if (!confirm(prompt)) return;
+    return requestIntegration(() =>
+      window.pywebview.api.prepare_removal(cleanupData.checked, cleanupMiKTeX.checked));
   };
 
   // Preset dialog enter key
@@ -1188,7 +1473,7 @@
   });
 
   // Close modals on backdrop click
-  [dom.modalConflict, dom.modalComponents, dom.modalIntegration, dom.modalSavePreset].forEach((modal) => {
+  [dom.modalConflict, dom.modalSavePreset].forEach((modal) => {
     if (modal) {
       modal.addEventListener('click', (e) => {
         if (e.target === modal) modal.close();
@@ -1203,19 +1488,17 @@
     const isEnter = e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter' || e.key === 'Return';
 
     if (e.key === 'Escape') {
-      dom.langMenu.classList.remove('show');
-      dom.midRecentMenu.classList.remove('show');
-      dom.panRecentMenu.classList.remove('show');
-      dom.imgRecentMenu.classList.remove('show');
+      setLanguageMenu(false);
+      closeRecentMenus();
     }
 
+    if (!forms[state.activeTab]) return;
     if (isCtrlOrMeta && isKeyO) {
       if (document.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopPropagation();
-      if (state.activeTab === 'markitdown') dom.midBrowseFiles.click();
-      else if (state.activeTab === 'pandoc') dom.panBrowseFiles.click();
-      else if (state.activeTab === 'images') dom.imgBrowseFiles.click();
+      if (state.showingQueue) switchTab(state.activeTab, false);
+      forms[state.activeTab].files.click();
     } else if (isCtrlOrMeta && isEnter) {
       const hasOpenModal = document.querySelector('dialog[open]');
       if (!hasOpenModal) {
@@ -1250,55 +1533,55 @@
   // -------------------------------------------------- Pywebview Callbacks API
 
   window.docforge = {
-    onProgress: ({ done, total, name }) => {
-      const pct = Math.round((done / total) * 100);
-      dom.progressBar.style.width = `${pct}%`;
-      dom.progressCount.textContent = `${done} / ${total}`;
-      setStatus(`${done} / ${total}: ${name}`);
+    prepareClose: async () => {
+      state.closing = true;
+      clearTimeout(installationPoll);
+      await Promise.allSettled([componentsCheck, integrationRequest]);
     },
 
-    onMessage: (msg) => {
+    onBatchStarted: plan => {
+      state.runningTab = plan.tab;
+      displayQueue(plan);
+      setStatus(() => t('Processing'), 'active');
+    },
+
+    onJobStarted: ({ batch_id, job_id }) => {
+      const q = state.queue;
+      if (!q || q.result || q.batch_id !== batch_id) return;
+      const job = q.jobs[job_id];
+      if (job.status !== 'queued') return;
+      job.status = 'running';
+      renderJob(job);
+    },
+
+    onProgress: ({ batch_id, job, done, total }) => {
+      const q = state.queue;
+      if (!q || q.result || q.batch_id !== batch_id) return;
+      q.jobs[job.job_id] = job;
+      if (job.status === 'cancelled') q.cancelled = (q.cancelled || 0) + 1;
+      q.processed = q.jobs.length - total + done - (q.cancelled || 0);
+      renderJob(job);
+      renderQueueSummary();
+    },
+
+    onMessage: msg => {
       appendLog(msg);
-      setStatus(msg);
+      if (!state.runningTab) setStatus(msg);
     },
 
-    onCancelling: ({ tab }) => {
-      if (state.runningTab !== tab) return;
+    onCancelling: ({ tab, batch_id }) => {
+      if (state.runningTab !== tab || state.queue?.batch_id !== batch_id) return;
       state.cancelling = true;
+      renderQueueSummary();
       renderBatchButtons();
     },
 
-    onCompleted: ({ ok, failed, result_path, tab, extra, cancelled, cancelled_count }) => {
-      setButtonRunning(tab, false);
-      const isSuccess = ok > 0 && failed === 0;
-      dom.statusDot.className = 'status-dot ' + (isSuccess ? 'success' : 'error');
-
-      if (cancelled) {
-        setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.', { n: cancelled_count, ok, failed }), 'warning');
-        dom.btnOpenResult.classList.add('hidden');
-      } else if (isSuccess) {
-        const message = t('✓ Done: {ok} files → {path}', { ok, path: result_path });
-        setStatus(message, 'success');
-        appendLog(message);
-        dom.btnOpenResult.classList.remove('hidden');
-        dom.btnOpenResult.setAttribute('data-result', result_path);
-        const isDir = tab === 'images' || ok > 1;
-        dom.btnOpenResult.dataset.isDir = String(isDir);
-        dom.btnOpenResultText.textContent = t(isDir ? 'Open folder' : 'Open file');
-      } else if (failed > 0 && ok > 0) {
-        setStatus(t('✓ Done: {ok}, failed: {failed}', { ok, failed }), 'warning');
-      } else {
-        setStatus(t('✗ Could not convert files: {failed}', { failed }), 'error');
-      }
-
-      if (extra && extra.extracted_images) {
-        appendLog(t('ℹ Images extracted: {n}', { n: extra.extracted_images }));
-      }
-    },
+    onCompleted: finishQueue,
 
     onIncomingFiles: ({ paths, tab }) => {
-      if (tab) switchTab(tab);
-      setInputs(tab || state.activeTab, paths);
+      const target = tab || (forms[state.activeTab] ? state.activeTab : 'markitdown');
+      switchTab(target, false);
+      setInputs(target, paths);
     },
     onIncomingFilesAvailable: receiveIncomingFiles,
 

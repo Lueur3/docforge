@@ -185,9 +185,7 @@ def uninstall_sendto() -> None:
 
 
 def register_cleanup_owner() -> None:
-    from docforge.core.paths import user_data_dir
-    helper = get_resource_path("cleanup.ps1")
-    _powershell(f"& {_quote(helper)} -Application {_quote(app_dir())} -DataDirectory {_quote(user_data_dir())} -Register; if($LASTEXITCODE) {{exit $LASTEXITCODE}}")
+    subprocess.run([*_cleanup_command(), "-Register"], check=True, creationflags=NO_WINDOW, timeout=30)
 
 
 def _cleanup_command() -> list[str]:

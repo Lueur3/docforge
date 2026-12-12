@@ -100,6 +100,163 @@ class NativeDialogs:
         page.wait_for_timeout(150)
 
 
+def check_shell(page, root: Path) -> int:
+    """Exercise the real WebView at both supported sizes and restore its settings."""
+    html = page.locator("html")
+    original = html.get_attribute("lang"), html.get_attribute("data-theme")
+    tab = page.locator(".nav-tab.active").get_attribute("data-tab")
+    cdp = page.context.new_cdp_session(page)
+    screens = 0
+
+    def appearance(lang, theme):
+        if html.get_attribute("lang") != lang:
+            page.locator("#langBtn").click()
+            page.locator(f'[data-lang="{lang}"]').click()
+            expect(html).to_have_attribute("lang", lang)
+        button = page.locator(f'[data-set-theme="{theme}"]')
+        button.click()
+        expect(html).to_have_attribute("data-theme", theme)
+        expect(button).to_have_attribute("aria-pressed", "true")
+
+    titles = {
+        "ru": ("Преобразование в Markdown", "Извлечение изображений", "Конвертация"),
+        "en": ("Convert to Markdown", "Image extraction", "Conversion"),
+    }
+    actions = {"markitdown": "midConvertBtn", "images": "imgExtractBtn", "pandoc": "panConvertBtn"}
+    services = {
+        "components": ("Компоненты", "Components", "#btnCheckComponents"),
+        "integration": ("Интеграция с Windows", "Windows integration", "#btnApplyIntegration"),
+    }
+
+    def form_and_results():
+        return page.evaluate("""() => [
+            document.querySelector('#panOutput').value,
+            document.querySelector('#panFormatSelect').value,
+            document.querySelector('#panSettingsCard').classList.contains('open'),
+            document.querySelector('#panToc').checked,
+            [...document.querySelectorAll('#panInputs .source-info')].map(e => e.title),
+            document.querySelector('#queueList').textContent,
+        ]""")
+
+    try:
+        page.wait_for_function("() => [...document.querySelectorAll('.sidebar img')].every(i => i.naturalWidth)")
+        expect(page.locator(".mascot img")).to_have_css("width", "80px")
+        for width, height in ((860, 620), (780, 520)):
+            cdp.send("Emulation.setDeviceMetricsOverride", {
+                "width": width, "height": height, "mobile": False, "deviceScaleFactor": 1,
+            })
+            for lang in ("ru", "en"):
+                for theme in ("light", "dark"):
+                    appearance(lang, theme)
+                    for tool, title in zip(actions, titles[lang], strict=True):
+                        page.locator(f'[data-tab="{tool}"]').click()
+                        expect(page.locator("#pageTitle")).to_have_text(title)
+                        expect(page.locator(".btn-action:visible")).to_have_id(actions[tool])
+                        expect(page.locator(f"#{actions[tool]}")).to_be_in_viewport(ratio=1)
+                        assert page.evaluate("""() => [...document.querySelectorAll(
+                            '.sidebar, .sidebar button, .app-header, .main-content, .status-card, .app-footer'
+                        )].every(e => e.scrollWidth <= e.clientWidth + 1)"""), (width, lang, theme, tool)
+                        screens += 1
+                    page.screenshot(path=str(root / f"shell-{width}-{lang}-{theme}.png"), animations="disabled")
+                    before = form_and_results()
+                    for tool, (ru, en, button) in services.items():
+                        page.locator(f'[data-tab="{tool}"]').click()
+                        expect(page.locator("#pageTitle")).to_have_text(ru if lang == "ru" else en)
+                        expect(page.locator(".nav-tab.active")).to_have_attribute("data-tab", tool)
+                        expect(page.locator(".btn-action:visible")).to_have_count(0)
+                        expect(page.locator(button)).to_be_in_viewport(ratio=1)
+                        expect(page.locator("#btnCheckComponents" if tool == "components" else "#chkSendTo")).to_be_enabled(timeout=90000)
+                        assert page.evaluate("""() => [...document.querySelectorAll(
+                            '.main-content, .service.active, .status-card, .sidebar button'
+                        )].every(e => e.scrollWidth <= e.clientWidth + 1)"""), (width, lang, theme, tool)
+                        page.keyboard.press("Control+Enter")
+                        page.screenshot(path=str(root / f"{tool}-{width}-{lang}-{theme}.png"), animations="disabled")
+                        screens += 1
+                    page.locator('[data-tab="pandoc"]').click()
+                    assert form_and_results() == before
+        page.locator("#btnIntegration").click()
+        expect(page.locator("#chkContextMenu")).to_be_enabled()
+        page.locator("#removal summary").focus()
+        page.keyboard.press("Space")
+        page.locator("#cleanupData").check()
+        expect(page.locator("#btnApplyIntegration")).to_be_disabled()
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.locator("#btnPrepareRemoval").click()
+        page.locator("#btnComponents").click()
+        page.locator("#btnIntegration").click()
+        expect(page.locator("#btnPrepareRemoval")).to_be_hidden()
+        page.locator("#removal summary").click()
+        expect(page.locator("#cleanupData")).not_to_be_checked()
+        expect(page.locator("#cleanupMiKTeX")).to_be_hidden()
+        page.locator('[data-tab="markitdown"]').focus()
+        page.keyboard.press("Tab")
+        expect(page.locator('[data-tab="pandoc"]')).to_be_focused()
+        page.keyboard.press("Space")
+        expect(page.locator("#pane-pandoc")).to_be_visible()
+    finally:
+        cdp.send("Emulation.clearDeviceMetricsOverride")
+        cdp.detach()
+        appearance(*original)
+        page.locator(f'[data-tab="{tab}"]').click()
+    return screens
+
+
+def check_document_forms(page, root: Path, picker, source: Path) -> None:
+    """Exercise the rendered rows, selection transitions and audio cancellation."""
+    dest = root / "экспорт"
+    page.locator("#panOutput").fill(str(dest))
+    page.locator("#panBrowseFiles").click()
+    picker.choose(page, source)
+    expect(page.locator("#panInputs .source-name")).to_have_text(["one.MD", "two.txt", source.name])
+    for ext in ("pdf", "html"):
+        page.locator("#panFormatSelect").select_option(ext)
+        expect(page.locator("#panInputs .proposed span")).to_have_text(
+            [f"one.{ext}", f"two.{ext}", f"{source.stem}.{ext}"])
+        expect(page.locator("#panOutput")).to_have_value(str(dest))
+    remove = page.locator("#panInputs .remove-source").first
+    remove.click()
+    expect(remove).to_be_focused()
+    page.keyboard.press("Space")
+    expect(page.locator("#panOutput")).to_have_value(str(dest / source.with_suffix(".html").name))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
+    remove.click()
+    expect(page.locator("#panBrowseFiles")).to_be_focused()
+    expect(page.locator("#pane-pandoc .source-empty")).to_be_visible()
+    expect(page.locator("#panOutput")).to_have_value("")
+
+    def select(tab, paths):
+        page.evaluate("d => window.docforge.onIncomingFiles(d)",
+                      {"tab": tab, "paths": list(map(str, paths))})
+
+    # No audio or external request is needed to verify the consent boundary.
+    audio = root / "test.WAV"
+    select("markitdown", [root / "scan/two.txt", audio])
+    expect(page.locator("#midOutput")).to_have_value(str(root / "scan"))
+    page.keyboard.press("Control+Enter")
+    expect(page.locator("#modalAudio")).to_be_visible()
+    expect(page.locator("#audioNotice")).to_contain_text("Google")
+    expect(page.locator('#modalAudio [value="cancel"]')).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#modalAudio")).to_be_hidden()
+    expect(page.locator("body.converting")).to_have_count(0)
+    assert not (root / "scan/two.md").exists()
+
+    pdf = root.parent / "картинка.pdf"
+    select("markitdown", [pdf])
+    expect(page.locator("#midPdfNote")).to_be_visible()
+    expect(page.locator("#midOutput")).to_have_value(str(pdf.with_suffix(".md")))
+    select("images", [pdf, root / "other" / pdf.name])
+    expect(page.locator("#imgInputs .source-dir")).to_have_text([str(pdf.parent), str(root / "other")])
+    expect(page.locator("#imgInputs .proposed span")).to_have_text(["картинка_images"] * 2)
+    page.locator("#imgDest").fill(str(dest))
+    page.locator("#imgInputs .remove-source").last.click()
+    expect(page.locator("#imgDest")).to_have_value(str(dest / "картинка_images"))
+    page.locator('[data-tab="markitdown"]').click()
+    expect(page.locator("#midInputs .source-name")).to_have_text(pdf.name)
+    page.locator('[data-tab="pandoc"]').click()
+    expect(page.locator("#panOutput")).to_have_value("")
+
+
 def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = False) -> dict:
     root = run / "interface"
     root.mkdir(exist_ok=True)
@@ -136,6 +293,8 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         assert completion["ok"] == 1 and completion["failed"] == 0, completion
         assert target.is_file() and "Б05" in target.read_text(encoding="utf-8")
         expect(page.locator("#btnOpenResult")).to_be_visible()
+        expect(page.locator("#queueList .queue-open")).to_have_attribute("title", str(target))
+        expect(page.locator("#progressWrap")).to_have_attribute("aria-valuenow", "100")
         return completion
 
     source = root / "передача файлов.md"
@@ -151,8 +310,9 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         # Restore an input through the persisted Recent menu, then repeat the conversion.
         page.locator("#panRecentBtn").click()
         page.locator("#panRecentMenu button").filter(has_text=second.name).first.click()
-        expect(page.locator("#panInputs")).to_have_value(str(second))
+        expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(second))
         convert(root / "повтор после перезапуска.html")
+        page.locator("#btnQueueBack").click()
         results["restored_settings_preset_recent_and_conversion"] = True
         # Delete custom preset through the real confirmation dialog.
         page.once("dialog", lambda dialog: dialog.accept())
@@ -170,10 +330,10 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     page.locator('.nav-tab[data-tab="pandoc"]').click()
     page.locator("#panBrowseFiles").click()
     picker.choose(page, source)
-    expect(page.locator("#panInputs")).to_have_value(str(source))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
     page.locator("#panBrowseFiles").click()
     picker.choose(page, cancel=True)
-    expect(page.locator("#panInputs")).to_have_value(str(source))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
     results["native_file_dialog_and_cancel"] = True
 
     folder = root / "scan"
@@ -185,15 +345,17 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     (folder / "nested/skip.md").write_text("skip", encoding="utf-8")
     page.locator("#panBrowseFolder").click()
     picker.choose(page, folder)
-    expect(page.locator("#panInputs")).to_have_value("2 files: one.MD, two.txt")
+    expect(page.locator("#panInputs .source-name")).to_have_text(["one.MD", "two.txt"])
     results["native_folder_scan_nonrecursive"] = True
     empty = root / "empty"
     empty.mkdir()
     page.locator("#panBrowseFolder").click()
     picker.choose(page, empty)
     expect(page.locator("#statusText")).to_have_text("No supported files found in this folder.")
-    expect(page.locator("#panInputs")).to_have_value("2 files: one.MD, two.txt")
+    expect(page.locator("#panInputs .source-name")).to_have_text(["one.MD", "two.txt"])
     results["empty_folder_recovery"] = True
+    check_document_forms(page, root, picker, source)
+    results["document_forms_and_audio_cancel"] = True
 
     # Browser delivers real filesystem-backed Files. No direct Python/JS handoff call.
     client = page.context.new_cdp_session(page)
@@ -206,7 +368,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     }""")
     for kind in ("dragEnter", "dragOver", "drop"):
         client.send("Input.dispatchDragEvent", {"type": kind, "x": 180, "y": 220, "data": data})
-    expect(page.locator("#panInputs")).to_have_value(str(source))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
     drop = page.evaluate("() => window.__nativeDrop")
     assert drop == {"trusted": True, "names": [source.name]}, drop
     results["webview2_filesystem_drop"] = drop
@@ -243,16 +405,17 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     page.locator("#panBrowseOutput").click()
     picker.choose(page, target)
     expect(page.locator("#panOutput")).to_have_value(str(target))
+    expect(page.locator("#panOutput")).to_have_attribute("title", str(target))
     results["native_save_dialog"] = True
     for checkbox in ("#panToc", "#panNumberSections"):
         if not page.locator(checkbox).is_checked():
             page.locator(checkbox).locator("..").click()
     page.locator("#panHighlightSelect").select_option("tango")
     convert(target)
-    completion_text = page.locator("#statusText").inner_text()
     for code in ("ru", "en"):
         language(code)
-        expect(page.locator("#statusText")).to_have_text(completion_text)
+        expect(page.locator("#statusText")).to_have_text("Готово" if code == "ru" else "Done")
+        expect(page.locator("#btnOpenResult")).to_have_attribute("title", str(target))
         boxes = page.locator("#statusText, .status-actions").evaluate_all("els => els.map(e => { const r=e.getBoundingClientRect(); return {left:r.left,right:r.right}; })")
         assert boxes[0]["right"] <= boxes[1]["left"], boxes
         page.screenshot(path=str(root / f"completed-{code}-light.png"), animations="disabled")
@@ -267,8 +430,9 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     expect(page.locator("#statusText")).to_contain_text("no longer exists")
     results["open_missing_result_error"] = True
     assert app.secondary_launch([second]) == 0
-    expect(page.locator("#panInputs")).to_have_value(str(second))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(second))
     convert(root / "второй экземпляр.html")
+    page.locator("#btnQueueBack").click()
     assert len([p for p in app.process_commands() if p["Name"].lower() == "docforge.exe"]) == 1
     results["second_exe_handoff_and_conversion"] = True
 
@@ -304,10 +468,12 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         (root / "word-open.stderr.txt").write_bytes(checked.stderr)
         assert checked.returncode == 0, checked.stderr.decode("utf-8", errors="replace")
         results["system_open_docx_in_word"] = json.loads(checked.stdout.decode("utf-8-sig"))
+        page.locator("#btnQueueBack").click()
         page.locator("#panFormatSelect").select_option("html")
         expect(page.locator("#panOutput")).to_have_value(str(second.with_suffix(".html")))
 
     # A preset and settings changed WITHOUT starting another conversion must survive restart.
+    results["shell_screens"] = check_shell(page, root)
     page.locator("#panSavePresetBtn").click()
     page.locator("#presetNameInput").fill("Б05 HTML")
     page.locator("#btnConfirmSavePreset").click()
@@ -323,10 +489,10 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     # Both themes in both languages, finish on original light theme expected by harness.
     for code in ("ru", "en"):
         language(code)
-        page.locator("#btnTheme").click()
+        page.locator('[data-set-theme="dark"]').click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.screenshot(path=str(root / f"settings-{code}-dark.png"), animations="disabled")
-        page.locator("#btnTheme").click()
+        page.locator('[data-set-theme="light"]').click()
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
     language("ru")
     persisted("ui/theme", "light")
