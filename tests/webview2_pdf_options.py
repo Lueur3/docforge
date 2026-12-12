@@ -179,6 +179,7 @@ def check_latex_options(page, run: Path) -> dict:
         page.locator("#panConvertBtn").click()
         page.wait_for_function("() => window.__latexCompleted !== null", timeout=120000)
         result = page.evaluate("() => window.__latexCompleted")
+        page.locator("#btnQueueBack").click()
         if style == "tango" and result["failed"]:
             expect(page.locator("#logConsole")).to_contain_text("MiKTeX is missing required packages")
             assert not target.exists()

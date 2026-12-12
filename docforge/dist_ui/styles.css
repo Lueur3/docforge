@@ -670,9 +670,16 @@ h1 {
 }
 
 .btn-action.cancel {
-  background: var(--color-danger);
   max-width: 46%;
   white-space: normal;
+}
+
+.btn-action.cancel::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
 }
 
 .btn-action.cancel .symbol {
@@ -696,16 +703,6 @@ h1 {
 
 .btn-link:hover {
   text-decoration: underline;
-}
-
-.btn-success {
-  background: color-mix(in srgb, var(--color-success) 9%, transparent);
-  border-color: rgba(16, 185, 129, 0.3);
-  color: var(--color-success);
-}
-
-.btn-success:hover {
-  background: rgba(16, 185, 129, 0.2);
 }
 
 /* Dropdown Container */
@@ -878,15 +875,103 @@ h1 {
   gap: 8px;
 }
 
-.progress-wrap {
-  display: none;
-  align-items: center;
-  gap: 10px;
+/* Batch progress and results */
+#queue {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
-.progress-wrap.active {
+.queue-heading, .queue-folder, .queue-state {
   display: flex;
+  align-items: center;
+  gap: 8px;
 }
+
+.queue-heading {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.queue-heading h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+#progressCount {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+#progressWrap {
+  flex: none;
+  height: 7px;
+}
+
+.queue-folder {
+  padding: 14px 0 17px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+#queueList {
+  border-top: 1px solid var(--divider);
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  min-height: 74px;
+}
+
+.queue-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 65px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.queue-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+
+.queue-open, .queue-detail, #queueDirectory {
+  user-select: text;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-open {
+  justify-self: start;
+  max-width: 100%;
+  color: var(--accent-primary);
+  background: none;
+  border: none;
+}
+
+.queue-open:hover { text-decoration: underline; }
+
+.queue-open, .queue-detail, .queue-state { font-size: 13px; }
+.queue-detail, .queue-state { color: var(--text-secondary); }
+.queue-folder .symbol, .queue-state .symbol { width: 16px; height: 16px; }
+
+.queue-folder .symbol, [data-status="running"] .queue-state,
+[data-status="running"] .source-name { color: var(--accent-primary); }
+
+[data-status="running"] .symbol { animation: spin 1.5s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+[data-status="done"] .queue-state { color: var(--color-success); }
+[data-status="failed"] .queue-state { color: var(--color-danger); }
+[data-status="skipped"] .queue-state, [data-status="cancelled"] .queue-state { color: var(--color-warning); }
+
+#queueNote { margin-top: 16px; }
+#btnQueueBack, #btnOpenResult { height: 38px; }
+#btnOpenResult { font-size: 14px; }
 
 .progress-bar-bg {
   flex: 1;
@@ -912,14 +997,6 @@ h1 {
 @keyframes indeterminate {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
-}
-
-.progress-text {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 600;
-  min-width: 45px;
-  text-align: right;
 }
 
 .status-message-row {
@@ -1251,6 +1328,7 @@ dialog {
   .sidebar button { gap: 8px; padding-inline: 9px; }
   h1 { font-size: 21px; }
   .status-message-row { gap: 8px; }
+  #btnQueueBack, #btnOpenResult { padding-inline: 10px; }
   .btn-action { padding-inline: 12px; }
 }
 

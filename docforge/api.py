@@ -47,6 +47,7 @@ class Api:
         self._runner: Optional[BatchRunner] = None
         self._setup_worker: Optional[SetupWorker] = None
         self._last_tab: str = ""
+        self._batch_id = 0
         self._batch_lock = threading.Lock()
         self._closing = threading.Event()
         self._close_ready = threading.Event()
@@ -306,12 +307,13 @@ class Api:
 
         inputs = []
         skipped = []
-        for path in input_paths:
+        for job_id, path in enumerate(input_paths):
             if os.path.isfile(path):
-                inputs.append(path)
+                inputs.append((job_id, path))
             else:
                 skipped.append({
                     "input_path": path,
+                    "job_id": job_id,
                     "reason": "missing",
                     "message": tr("Input file is missing or unavailable: {path}").format(path=path),
                 })
@@ -322,12 +324,12 @@ class Api:
 
         # Keep the original operation's folder/file meaning after filtering inputs.
         if len(input_paths) == 1 and inputs:
-            raw_jobs = [Job(inputs[0], target)]
+            raw_jobs = [Job(input_paths[0], target)]
         else:
             out_dir = Path(target)
             raw_jobs = [
-                Job(p, str(out_dir / _output_name(p, ext, is_dir)))
-                for p in inputs
+                Job(p, str(out_dir / _output_name(p, ext, is_dir)), job_id)
+                for job_id, p in inputs
             ]
 
         safe, skipped_self, existing = conflicts.check_conflicts(
@@ -335,6 +337,7 @@ class Api:
         )
         skipped.extend({
             "input_path": j.input_path,
+            "job_id": j.job_id,
             "reason": "source",
             "message": tr("Skipped to protect a source file: {path}").format(path=j.input_path),
         } for j in raw_jobs if j not in safe)
@@ -397,11 +400,11 @@ class Api:
             if prep["status"] != "ok":
                 return prep
 
-            image_counts: list[int] = []
+            image_counts: dict[int, int] = {}
 
             def worker(job: Job, *, on_proc) -> None:
                 c = convert_to_markdown(job.input_path, job.output_path, extract_images)
-                image_counts.append(c)
+                image_counts[job.job_id] = c
 
             return self._launch_batch("markitdown", prep, worker, image_counts, heavy=False)
 
@@ -450,7 +453,7 @@ class Api:
                     on_proc=on_proc,
                 )
 
-            return self._launch_batch("pandoc", prep, worker, [], heavy=opts.is_heavy)
+            return self._launch_batch("pandoc", prep, worker, {}, heavy=opts.is_heavy)
 
     def start_images(
         self,
@@ -467,53 +470,72 @@ class Api:
             if prep["status"] != "ok":
                 return prep
 
-            counts: list[int] = []
+            counts: dict[int, int] = {}
 
             def worker(job: Job, *, on_proc) -> None:
                 n = images.extract_images_only(job.input_path, job.output_path)
-                counts.append(n)
+                counts[job.job_id] = n
 
             return self._launch_batch("images", prep, worker, counts, heavy=False)
 
     def _launch_batch(
         self, tab: str, prep: dict[str, Any], worker: Callable[..., None],
-        metrics: list[int], *, heavy: bool,
+        metrics: dict[int, int], *, heavy: bool,
     ) -> dict[str, Any]:
         jobs: list[Job] = prep["jobs"]
         first = Path(jobs[0].output_path)
         if tab != "images":
             first.parent.mkdir(parents=True, exist_ok=True)
-        result_path = jobs[0].output_path if len(jobs) == 1 else str(first.parent)
         runner = BatchRunner(jobs, worker, max_workers=pool_size(len(jobs), heavy=heavy))
+        self._batch_id += 1
+        batch_id = self._batch_id
+        skipped = prep["skipped"]
+        rows = [{"job_id": j.job_id, "input_path": j.input_path, "output_path": j.output_path,
+                 "status": "queued"} for j in jobs]
+        rows.extend({**item, "status": "skipped"} for item in skipped)
+        rows.sort(key=lambda row: row["job_id"])
+        # Indices are assigned before filtering, so the complete list has no gaps.
+        directory = first if tab == "images" and len(rows) == 1 else first.parent
 
-        def on_prog(done: int, tot: int, name: str) -> None:
-            self.notify_js("onProgress", {"done": done, "total": tot, "name": name})
+        def on_start(job: Job) -> None:
+            self.notify_js("onJobStarted", {"batch_id": batch_id, "job_id": job.job_id})
 
-        def on_msg(m: str) -> None:
-            self.notify_js("onMessage", m)
+        def on_finish(job: Job, status: str, error: str, done: int, total: int) -> None:
+            item = rows[job.job_id]
+            item.update(status=status, message=error)
+            if status == "done" and job.job_id in metrics:
+                item["images"] = metrics[job.job_id]
+            self.notify_js("onProgress", {
+                "batch_id": batch_id, "done": done, "total": total, "name": job.name,
+                "job": item.copy(),
+            })
 
         def on_comp(ok: int, failed: int) -> None:
-            extra = {"extracted_images": sum(metrics) if metrics else 0}
-            self.notify_js(
-                "onCompleted",
-                {
-                    "ok": ok,
-                    "failed": failed,
-                    "result_path": result_path,
-                    "tab": tab,
-                    "cancelled": runner.cancel_requested,
-                    "cancelled_count": runner.cancelled_count,
-                    "extra": extra,
-                },
-            )
+            outputs = [row for row in rows if row["status"] == "done"
+                       and (tab != "images" or row.get("images"))]
+            result_path = str(directory) if len(rows) > 1 else jobs[0].output_path
+            self.notify_js("onCompleted", {
+                "batch_id": batch_id, "tab": tab, "jobs": rows,
+                "ok": ok, "failed": failed, "skipped_count": len(skipped),
+                "cancelled": runner.cancel_requested, "cancelled_count": runner.cancelled_count,
+                "result_path": result_path if outputs else "",
+                "result_is_dir": len(rows) > 1 or tab == "images",
+                "extra": {"extracted_images": sum(row.get("images", 0) for row in outputs)},
+            })
 
-        runner.progress.connect(on_prog)
-        runner.message.connect(on_msg)
+        runner.job_started.connect(on_start)
+        runner.job_finished.connect(on_finish)
+        runner.message.connect(lambda message: self.notify_js("onMessage", message))
         runner.completed.connect(on_comp)
         self._runner = runner
         self._last_tab = tab
+        # Announce the plan synchronously. A short job can finish before start_* returns.
+        self.notify_js("onBatchStarted", {
+            "batch_id": batch_id, "tab": tab, "directory": str(directory),
+            "jobs": [row.copy() for row in rows],
+        })
         runner.start()
-        return {"status": "started", "total": len(jobs), "skipped": prep["skipped"]}
+        return {"status": "started", "batch_id": batch_id, "total": len(jobs), "skipped": skipped}
 
     def get_batch_state(self) -> dict[str, Any]:
         with self._batch_lock:
@@ -534,7 +556,7 @@ class Api:
         with self._batch_lock:
             runner = self._runner
             if runner is not None and runner.is_alive():
-                self.notify_js("onCancelling", {"tab": self._last_tab})
+                self.notify_js("onCancelling", {"tab": self._last_tab, "batch_id": self._batch_id})
                 self.notify_js("onMessage", tr("ℹ Cancelling — waiting for the files in progress..."))
                 runner.cancel()
             return self._batch_state()

@@ -74,6 +74,13 @@ def check_batch_paths(page, run: Path) -> dict:
     page.locator("#btnConflictRename").click()
     results["duplicate_names"] = completed()
     contents(out, ("документ.html", "документ-2.html"))
+    expect(page.locator("#queueList .queue-open")).to_have_text(["документ.html", "документ-2.html"])
+    expect(page.locator("#queueList .source-name")).to_have_text(["документ.md · первый", "документ.md · второй"])
+    expect(page.locator("#btnOpenResult")).to_have_attribute("title", str(out))
+    page.locator("#btnQueueBack").click()
+    expect(page.locator("#panOutput")).to_have_value(str(out))
+    page.locator("#btnShowQueue").click()
+    expect(page.locator("#queueList .queue-open").last).to_have_attribute("title", str(out / "документ-2.html"))
 
     select([first, second], out)
     click_start()
@@ -99,6 +106,8 @@ def check_batch_paths(page, run: Path) -> dict:
     page.wait_for_function("() => document.querySelector('#logConsole').textContent.includes('" + first.name + "')")
     page.wait_for_function("() => !document.querySelector('#panConvertBtn').classList.contains('cancel')")
     assert page.evaluate("() => window.__checkCompleted") is None
+    expect(page.locator('#queueList [data-status="skipped"]')).to_have_count(1)
+    expect(page.locator("#btnOpenResult")).to_be_hidden()
     assert first.read_bytes() == originals[first]
     results["source_protected"] = True
 
@@ -108,9 +117,30 @@ def check_batch_paths(page, run: Path) -> dict:
     missing.unlink()
     click_start()
     results["missing_input"] = completed(1)
+    expect(page.locator('#queueList [data-status="skipped"]')).to_have_count(1)
+    expect(page.locator("#btnOpenResult")).to_have_attribute("title", str(missing_out))
     expect(page.locator("#logConsole")).to_contain_text(missing.name)
     contents(missing_out, ("документ.html",), ("FIRST DOCUMENT",))
     assert missing_out.is_dir()
+
+    broken = source("broken.docx", "invalid ZIP")
+    mixed = root / "partial"
+    select([first, broken, missing], mixed)
+    click_start()
+    page.wait_for_function("() => !!window.__checkCompleted")
+    result = page.evaluate("() => window.__checkCompleted")
+    assert (result["ok"], result["failed"], result["skipped_count"]) == (1, 1, 1)
+    assert page.locator("#queueList li").evaluate_all(
+        "rows => rows.map(r => r.dataset.status)") == ["done", "failed", "skipped"]
+    expect(page.locator("#queueList .queue-open:visible")).to_have_count(1)
+    expect(page.locator("#btnOpenResult")).to_have_attribute("title", str(mixed))
+    expect(page.locator("#queueNote")).to_be_visible()
+    page.screenshot(path=str(root / "partial.png"), animations="disabled")
+    # Verify the row passes the exact path to the real Open API without launching a viewer.
+    (mixed / "документ.html").unlink()
+    page.locator("#queueList .queue-open:visible").click()
+    expect(page.locator("#statusText")).to_contain_text(str(mixed / "документ.html"))
+    results["partial_results"] = True
 
     # A second engine uses the same preparation contract and actual batch workers.
     mid_out = root / "markdown"

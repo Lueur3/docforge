@@ -15,7 +15,7 @@ Choose one of the two downloads under **Assets** on the [Releases page](https://
 | Installer `DocForge-Setup-<version>.exe` | Run the installer for the current user. It creates a Start menu shortcut. SendTo is selected by default and the desktop shortcut is optional. |
 | Portable `DocForge-Portable-<version>.zip` | Extract the entire archive into a separate folder and run `DocForge.exe`. Keep the `_internal` folder next to it. |
 
-For a first conversion, open **MarkItDown**, click **Browse**, select `report.docx` and click **Convert**. By default, DocForge writes `report.md` next to it. **Open file** uses the default application and **Open folder** opens Explorer. Change the language and theme in the window header.
+For a first conversion, open **MarkItDown**, press `Ctrl+O`, select `report.docx` and click **Convert**. By default, DocForge writes `report.md` next to it. **Open file** uses the default application and **Open folder** opens Explorer. Change the language and theme in the window header.
 
 PDF output requires a [separate engine](#components). Component downloads and speech recognition require internet access. **Before processing audio**, read [where recordings are sent](#ffmpeg-and-speech-recognition).
 
@@ -53,11 +53,17 @@ PyMuPDF extracts embedded raster images from PDFs. Whole pages and vector diagra
 
 ## Batches and Windows Explorer
 
-- **Browse** (`Ctrl+O`) selects one or more files. **Folder** selects matching files directly inside the chosen folder, excluding subfolders. **▾** recalls up to ten recent selections for this tab.
+- Press `Ctrl+O` to select one or more files. **Folder** selects matching files directly inside the chosen folder, excluding subfolders. The recent files menu recalls up to ten recent selections for this tab.
 - Drop files onto the window. Under **Integration**, enable the Explorer context menu or **Send to → DocForge** for the current user. Use Send to for a single batch of multiple files.
 - When files arrive from outside the application, the first file determines the tab. Pandoc has priority, followed by MarkItDown. An active **Images** tab stays selected if it accepts that file. Send files for different tabs in separate batches.
 - Select an output folder. Results inherit the source names. Resolve conflicts once per batch with **Save alongside** (`name-2`), **Overwrite** or **Cancel**. Jobs that would overwrite an input are skipped. Change the output path for those jobs.
 - Files run in parallel, with one PDF at a time. **Cancel** stops queued jobs and interrupts tracked external processes. Work already in progress may take time to finish. Check for partial output on disk.
+
+### Queue in the new interface
+
+When running this branch from source, use **Files** to add documents to a batch. The cross removes a document from the list and leaves it on disk. The clock opens recent files. Release 2.0.0 uses **Browse** and **▾** for file selection.
+
+Once processing starts, each row shows the document's status and the output name after conflict resolution. A single file without measurable progress shows a waiting indicator. If some documents fail or are skipped, click a successful output name to open it. Check **Details** for errors. Select **Back** to return to the form. **Results** reopens the most recent list until you start another conversion or close the app.
 
 ## Components
 

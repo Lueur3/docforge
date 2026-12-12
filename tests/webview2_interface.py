@@ -248,6 +248,8 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         assert completion["ok"] == 1 and completion["failed"] == 0, completion
         assert target.is_file() and "Б05" in target.read_text(encoding="utf-8")
         expect(page.locator("#btnOpenResult")).to_be_visible()
+        expect(page.locator("#queueList .queue-open")).to_have_attribute("title", str(target))
+        expect(page.locator("#progressWrap")).to_have_attribute("aria-valuenow", "100")
         return completion
 
     source = root / "передача файлов.md"
@@ -265,6 +267,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         page.locator("#panRecentMenu button").filter(has_text=second.name).first.click()
         expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(second))
         convert(root / "повтор после перезапуска.html")
+        page.locator("#btnQueueBack").click()
         results["restored_settings_preset_recent_and_conversion"] = True
         # Delete custom preset through the real confirmation dialog.
         page.once("dialog", lambda dialog: dialog.accept())
@@ -384,6 +387,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     assert app.secondary_launch([second]) == 0
     expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(second))
     convert(root / "второй экземпляр.html")
+    page.locator("#btnQueueBack").click()
     assert len([p for p in app.process_commands() if p["Name"].lower() == "docforge.exe"]) == 1
     results["second_exe_handoff_and_conversion"] = True
 
@@ -419,6 +423,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         (root / "word-open.stderr.txt").write_bytes(checked.stderr)
         assert checked.returncode == 0, checked.stderr.decode("utf-8", errors="replace")
         results["system_open_docx_in_word"] = json.loads(checked.stdout.decode("utf-8-sig"))
+        page.locator("#btnQueueBack").click()
         page.locator("#panFormatSelect").select_option("html")
         expect(page.locator("#panOutput")).to_have_value(str(second.with_suffix(".html")))
 

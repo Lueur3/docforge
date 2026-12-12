@@ -85,11 +85,71 @@ class LifecycleTests(unittest.TestCase):
     def test_cancel_before_start_does_not_execute_any_job(self):
         calls = []
         runner = self.runner(lambda job, *, on_proc: calls.append(job))
+        started, finished = [], []
+        runner.job_started.connect(started.append)
+        runner.job_finished.connect(lambda job, status, *_: finished.append((job.name, status)))
         runner.cancel()
         runner.start()
         runner.join(5)
         self.assertEqual(calls, [])
+        self.assertEqual(started, [])
+        self.assertCountEqual(finished, [(str(i), "cancelled") for i in range(3)])
         self.assertEqual(runner.cancelled_count, 3)
+
+    def test_api_identifies_reversed_duplicate_results_and_skips(self):
+        first, missing, last = [self.root / sub / "Отчёт.md" for sub in ("a", "b", "c")]
+        for path in (first, last):
+            path.parent.mkdir()
+            path.write_text("# test")
+        destination = self.root / "out"
+        events = []
+
+        def notify(name, data):
+            events.append((name, data))
+            if name == "onProgress" and data["job"]["job_id"] == 2:
+                self.release.set()
+
+        def convert(source, output, *args, **kwargs):
+            if source == str(first):
+                if not self.release.wait(5):
+                    raise TimeoutError("Second job did not finish")
+                raise ValueError("broken input")
+            Path(output).write_text("success")
+
+        self.api.notify_js = notify
+        with patch("docforge.api.pool_size", return_value=2), patch("docforge.core.pandoc.convert", convert):
+            response = self.api.start_pandoc(list(map(str, (first, missing, last))), "html",
+                                             str(destination), {}, "rename")
+            self.api._runner.join(10)
+        self.assertFalse(self.api._runner.is_alive())
+        self.assertEqual(events[0][0], "onBatchStarted")
+        plan = events[0][1]
+        self.assertEqual([j["status"] for j in plan["jobs"]], ["queued", "skipped", "queued"])
+        self.assertEqual(plan["jobs"][2]["output_path"], str(destination / "Отчёт-2.html"))
+        self.assertCountEqual([e["job_id"] for name, e in events if name == "onJobStarted"], [0, 2])
+        progress = [e for name, e in events if name == "onProgress"]
+        self.assertEqual([(e["done"], e["job"]["job_id"]) for e in progress], [(1, 2), (2, 0)])
+        self.assertEqual(events[-1][0], "onCompleted")
+        result = events[-1][1]
+        self.assertTrue(all(e["batch_id"] == response["batch_id"] for name, e in events if name != "onMessage"))
+        self.assertEqual([j["status"] for j in result["jobs"]], ["failed", "skipped", "done"])
+        self.assertEqual(result["jobs"][0]["message"], "broken input")
+        self.assertEqual(result["result_path"], str(destination))
+        self.assertTrue(result["result_is_dir"])
+        self.assertEqual(result["skipped_count"], 1)
+
+    def test_empty_extraction_cannot_open_an_old_folder(self):
+        dest = self.root / "images"
+        dest.mkdir()
+        (dest / "old.png").touch()
+        events = {}
+        self.api.notify_js = lambda name, data: events.update({name: data})
+        with patch("docforge.core.images.extract_images_only", return_value=0):
+            self.api.start_images([self.source()], str(dest), "overwrite")
+            self.api._runner.join(10)
+        result = events["onCompleted"]
+        self.assertEqual(result["jobs"][0]["images"], 0)
+        self.assertEqual(result["result_path"], "")
 
     def test_completed_jobs_remain_successful_when_later_jobs_cancel(self):
         entered = threading.Event()

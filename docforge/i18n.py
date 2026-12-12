@@ -153,6 +153,39 @@ RU: dict[str, str] = {
     "Select a folder with files": "Выбрать папку с файлами",
     "{n} files: ": "{n} файлов: ",
 
+    # --- queue and results
+    "Document processing": "Обработка документов",
+    "Processing": "Обработка…",
+    "Processing file": "Обработка файла",
+    "Queued": "В очереди",
+    "In progress": "В работе",
+    "Done": "Готово",
+    "Failed": "Ошибка",
+    "Could not process this file": "Не удалось обработать файл",
+    "Skipped": "Пропущено",
+    "Cancelled": "Отменено",
+    "Queue": "Очередь",
+    "Results": "Результаты",
+    "Back": "Назад",
+    "No embedded images found": "Встроенные изображения не найдены",
+    "Source file unavailable": "Исходный файл недоступен",
+    "Protected source file": "Защита исходного файла",
+    "Processed {n} of {total}": "Обработано {n} из {total}",
+    "Processing complete": "Обработка завершена",
+    "Processing cancelled": "Обработка отменена",
+    "Files interrupted during processing may be incomplete.":
+        "Файлы, запись которых была прервана, могут быть неполными.",
+    "Completed with errors": "Готово с ошибками",
+    "Processing failed": "Ошибка обработки",
+    "Check the errors in Details. Go back to change the selection and retry.":
+        "Причины ошибок указаны в журнале «Подробнее». Нажмите «Назад», чтобы изменить список и повторить обработку.",
+    "Completed with skips": "Есть пропущенные файлы",
+    "All files skipped": "Все файлы пропущены",
+    "Check the source files and destination. Source files are protected.":
+        "Проверьте доступность файлов и путь сохранения. Исходные файлы защищены от перезаписи.",
+    "Successful — {ok} of {total}": "Успешно — {ok} из {total}",
+    "Cancelling": "Отмена…",
+
     # --- status log --------------------------------------------------------
     "Open the full conversion log": "Открыть полный лог конвертации",
     "Open the result folder": "Открыть папку с результатом",

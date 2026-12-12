@@ -22,6 +22,8 @@
     recent: { markitdown: [], pandoc: [], images: [] },
     logFile: '',
     runningTab: null,
+    queue: null,
+    showingQueue: false,
     starting: false,
     cancelling: false,
     initialized: false,
@@ -88,8 +90,9 @@
       dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden') ? '▾' : '▴';
     }
     renderBatchButtons();
-    if (!dom.btnOpenResult.classList.contains('hidden')) {
-      dom.btnOpenResultText.textContent = t(dom.btnOpenResult.dataset.isDir === 'true' ? 'Open folder' : 'Open file');
+    if (state.queue) {
+      state.queue.jobs.forEach(renderJob);
+      renderQueueSummary();
     }
   }
 
@@ -151,6 +154,14 @@
     imgDestLabel: document.getElementById('imgDestLabel'),
     imgBrowseDest: document.getElementById('imgBrowseDest'),
     imgExtractBtn: document.getElementById('imgExtractBtn'),
+
+    queue: document.getElementById('queue'),
+    queueTitle: document.getElementById('queueTitle'),
+    queueList: document.getElementById('queueList'),
+    queueDirectory: document.getElementById('queueDirectory'),
+    queueNote: document.getElementById('queueNote'),
+    btnQueueBack: document.getElementById('btnQueueBack'),
+    btnShowQueue: document.getElementById('btnShowQueue'),
 
     // Status Card & Logs
     progressWrap: document.getElementById('progressWrap'),
@@ -311,6 +322,10 @@
     el.title = t('Suggested name before conflict resolution') + '\n' + el.textContent;
   }
 
+  function extensionLabel(name) {
+    return name.includes('.') ? name.split('.').pop().toUpperCase().slice(0, 4) : '';
+  }
+
   function renderSources(tab) {
     const { picker, list, files, label, singleLabel, batchLabel } = forms[tab];
     const { inputs, names } = state.tabs[tab];
@@ -331,18 +346,12 @@
     }
 
     const rows = document.createDocumentFragment();
-    const filenames = inputs.map(p => p.split(/[\\/]/).pop());
-    const seen = new Set();
-    const duplicates = new Set();
-    for (const name of filenames) {
-      if (seen.has(name)) duplicates.add(name);
-      seen.add(name);
-    }
+    const filenames = inputs.map(fileName);
+    const duplicates = duplicateNames(filenames);
     inputs.forEach((path, index) => {
       const row = document.getElementById('sourceRow').content.firstElementChild.cloneNode(true);
       const name = filenames[index];
-      const extension = name.includes('.') ? name.split('.').pop().toUpperCase() : '';
-      row.querySelector('.paper').textContent = extension.slice(0, 4);
+      row.querySelector('.paper').textContent = extensionLabel(name);
       row.querySelector('.source-name').textContent = name;
       row.querySelector('.source-info').title = path;
       if (single || duplicates.has(name)) {
@@ -363,6 +372,20 @@
       rows.append(row);
     });
     list.replaceChildren(rows);
+  }
+
+  function fileName(path) {
+    return path.split(/[\\/]/).pop();
+  }
+
+  function duplicateNames(filenames) {
+    const seen = new Set();
+    const duplicates = new Set();
+    for (const name of filenames) {
+      if (seen.has(name)) duplicates.add(name);
+      seen.add(name);
+    }
+    return duplicates;
   }
 
   function renderFormats() {
@@ -608,7 +631,7 @@
     let targetTab = tabHint;
     const ext = paths[0].split('.').pop().toLowerCase();
     if (state.activeTab === 'images' && state.inputExtensions.images?.includes(ext)) targetTab = 'images';
-    switchTab(targetTab);
+    switchTab(targetTab, false);
     return setInputs(targetTab, paths);
   }
 
@@ -623,26 +646,159 @@
     return incomingUpdates;
   }
 
-  function switchTab(tabId) {
+  function switchTab(tabId, showQueue = state.queue?.tab === tabId && !state.queue.result) {
     const titles = {
       markitdown: 'Convert to Markdown',
       pandoc: 'Conversion',
       images: 'Image extraction',
     };
     closeRecentMenus();
-    if (state.activeTab !== tabId) document.querySelector('.main-content').scrollTop = 0;
+    if (state.activeTab !== tabId || state.showingQueue !== showQueue) {
+      document.querySelector('.main-content').scrollTop = 0;
+    }
+    state.showingQueue = showQueue;
+    dom.queue.classList.toggle('hidden', !showQueue);
     state.activeTab = tabId;
-    dom.pageTitle.dataset.i18n = titles[tabId];
-    dom.pageTitle.textContent = t(titles[tabId]);
+    dom.pageTitle.dataset.i18n = showQueue ? 'Document processing' : titles[tabId];
+    dom.pageTitle.textContent = t(dom.pageTitle.dataset.i18n);
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       const selected = btn.dataset.tab === tabId;
       btn.classList.toggle('active', selected);
       btn.setAttribute('aria-pressed', selected);
     });
     for (const [key, pane] of Object.entries(dom.panes)) {
-      pane.classList.toggle('active', key === tabId);
+      pane.classList.toggle('active', !showQueue && key === tabId);
     }
     renderBatchButtons();
+  }
+
+  // The queue is a snapshot of the launched batch. Incoming files may change a form
+  // while that batch is running, so never match events against the current selection.
+  const jobStates = {
+    queued: ['Queued', 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 3'],
+    running: ['In progress', 'M3 11a9 9 0 1 1 5 9M3 5v6h6'],
+    done: ['Done', 'M3 12l6 6L21 6'],
+    failed: ['Failed', 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.2'],
+    skipped: ['Skipped', 'M4 12h13m-6-6 6 6-6 6M21 5v14'],
+    cancelled: ['Cancelled', 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 8l8 8m0-8-8 8'],
+  };
+
+  function renderJob(job) {
+    const row = dom.queueList.children[job.job_id];
+    const [label, icon] = jobStates[job.status];
+    row.dataset.status = job.status;
+    row.querySelector('.queue-state span').textContent = t(label);
+    row.querySelector('path').setAttribute('d', icon);
+    const open = row.querySelector('.queue-open');
+    const detail = row.querySelector('.queue-detail');
+    const path = job.output_path || '';
+    const name = fileName(path);
+    const empty = state.queue.tab === 'images' && job.images === 0;
+    const available = job.status === 'done' && !empty;
+    open.classList.toggle('hidden', !available);
+    detail.classList.toggle('hidden', available);
+    if (available) {
+      open.textContent = name;
+      open.title = path;
+      open.setAttribute('aria-label', t(state.queue.tab === 'images' ? 'Open folder' : 'Open file') + ' · ' + path);
+      open.onclick = () => openResult(path);
+    } else {
+      let text = name;
+      if (empty) text = t('No embedded images found');
+      if (job.status === 'failed') text = t('Could not process this file');
+      if (job.status === 'skipped') {
+        text = t(job.reason === 'missing' ? 'Source file unavailable' : 'Protected source file');
+      }
+      detail.textContent = text;
+      detail.title = job.message || path;
+    }
+  }
+
+  function renderQueueSummary() {
+    const { jobs, result, processed } = state.queue;
+    const total = jobs.length;
+    const waiting = !result && total === 1;
+    const percent = Math.floor(processed * 100 / total);
+    dom.progressBar.classList.toggle('indeterminate', waiting);
+    dom.progressBar.style.width = waiting ? '' : percent + '%';
+    if (waiting) dom.progressWrap.removeAttribute('aria-valuenow');
+    else dom.progressWrap.setAttribute('aria-valuenow', percent);
+
+    let title = waiting ? t('Processing file') : t('Processed {n} of {total}', {n: processed, total});
+    let count = waiting ? '' : percent + '%';
+    let note = '';
+    if (result) {
+      const { ok, failed, cancelled, skipped_count } = result;
+      title = t('Processing complete');
+      if (cancelled) {
+        title = t('Processing cancelled');
+        note = t('Files interrupted during processing may be incomplete.');
+      } else if (failed) {
+        title = t(ok ? 'Completed with errors' : 'Processing failed');
+        note = t('Check the errors in Details. Go back to change the selection and retry.');
+      } else if (skipped_count) {
+        title = t(ok ? 'Completed with skips' : 'All files skipped');
+        note = t('Check the source files and destination. Source files are protected.');
+      } else if (!result.result_path) {
+        title = t('No embedded images found');
+      }
+      count = t('Successful — {ok} of {total}', {ok, total});
+    } else if (state.cancelling) {
+      title = t('Cancelling');
+    }
+    dom.queueTitle.textContent = title;
+    dom.progressCount.textContent = count;
+    dom.queueNote.classList.toggle('hidden', !note);
+    dom.queueNote.querySelector('span').textContent = note;
+  }
+
+  function displayQueue(plan, result = null) {
+    const { jobs, directory, tab } = plan;
+    state.queue = { ...plan, result, processed: jobs.filter(j => j.status === 'skipped').length };
+    dom.queueDirectory.textContent = directory;
+    dom.queueDirectory.title = directory;
+    dom.queueDirectory.parentElement.classList.toggle('hidden', !directory);
+    const rows = document.createDocumentFragment();
+    const duplicates = duplicateNames(jobs.map(j => fileName(j.input_path)));
+    for (const job of jobs) {
+      const row = document.getElementById('queueItem').content.firstElementChild.cloneNode(true);
+      const name = fileName(job.input_path);
+      row.querySelector('.paper').textContent = extensionLabel(name);
+      const parent = job.input_path.split(/[\\/]/).at(-2);
+      row.querySelector('.source-name').textContent = duplicates.has(name) && parent ? name + ' · ' + parent : name;
+      row.querySelector('.source-name').title = job.input_path;
+      rows.append(row);
+    }
+    dom.queueList.replaceChildren(rows);
+    jobs.forEach(renderJob);
+    renderQueueSummary();
+    switchTab(state.activeTab, state.activeTab === tab);
+  }
+
+  function finishQueue(result) {
+    const { tab, ok, failed, result_path, cancelled, cancelled_count, extra } = result;
+    const q = state.queue;
+    if (q && q.batch_id !== result.batch_id) return;
+    if (q) {
+      q.jobs = result.jobs;
+      q.result = result;
+      q.processed = result.jobs.length - cancelled_count;
+      q.jobs.forEach(renderJob);
+      renderQueueSummary();
+    }
+    setButtonRunning(tab, false);
+    if (cancelled) {
+      setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.',
+        { n: cancelled_count, ok, failed }), 'warning');
+    } else if (failed || result.skipped_count) {
+      setStatus(dom.queueTitle.textContent, ok ? 'warning' : 'error');
+    } else if (!result_path) {
+      setStatus(t('No embedded images found'), 'warning');
+    } else {
+      setStatus(t('Done'), 'success');
+    }
+    if (result_path) appendLog(t('✓ Done: {ok} files → {path}', { ok, path: result_path }));
+    if (extra.extracted_images) appendLog(t('ℹ Images extracted: {n}', { n: extra.extracted_images }));
   }
 
   // ------------------------------------------------------- Conversion Commands
@@ -671,6 +827,7 @@
       return;
     }
 
+    if (state.showingQueue) return;
     if (!tState.inputs || tState.inputs.length === 0) {
       setStatus(t('Select an input file.'), 'warning');
       return;
@@ -693,8 +850,8 @@
     }
 
     state.starting = true;
-    setButtonRunning(tab, true);
     resetStatus();
+    setButtonRunning(tab, true);
 
     let res = null;
     try {
@@ -741,6 +898,11 @@
         if (state.activeTab === tab && forms[tab].revision === revision) showConflictModal(res);
       } else if (res && res.status === 'error') {
         setButtonRunning(tab, false);
+        if (res.skipped?.length === tState.inputs.length && forms[tab].revision === revision) {
+          const jobs = res.skipped.map(item => ({ ...item, status: 'skipped' }))
+            .sort((a, b) => a.job_id - b.job_id);
+          displayQueue({ tab, jobs, directory: '' }, { ok: 0, failed: 0, skipped_count: jobs.length });
+        }
         setStatus(res.message, 'error');
         appendLog(`✗ ${res.message}`);
       }
@@ -758,23 +920,22 @@
     state.runningTab = running ? tab : null;
     if (!running) state.cancelling = false;
     renderBatchButtons();
-    if (running) {
-      dom.progressWrap.classList.add('active');
-      dom.progressBar.style.width = '0%';
-      dom.progressCount.textContent = '0%';
-      dom.statusDot.className = 'status-dot active';
-      dom.btnOpenResult.classList.add('hidden');
-    } else {
-      dom.progressWrap.classList.remove('active');
-    }
   }
 
   function renderBatchButtons() {
     document.body.classList.toggle('converting', !!state.runningTab);
+    const result = state.queue?.result;
+    const finished = state.showingQueue && !!result;
+    dom.btnShowQueue.classList.toggle('hidden', !state.queue || state.showingQueue);
+    dom.btnShowQueue.textContent = t(result ? 'Results' : 'Queue');
+    dom.btnQueueBack.classList.toggle('hidden', !finished);
+    dom.btnOpenResult.classList.toggle('hidden', !finished || !result.result_path || result.cancelled);
+    dom.btnOpenResultText.textContent = t(result?.result_is_dir ? 'Open folder' : 'Open file');
+    dom.btnOpenResult.title = result?.result_path || '';
     for (const [tab, btn] of Object.entries({markitdown: dom.midConvertBtn, pandoc: dom.panConvertBtn, images: dom.imgExtractBtn})) {
       const active = state.runningTab === tab;
       forms[tab].list.querySelectorAll('.remove-source').forEach(button => { button.disabled = active; });
-      btn.classList.toggle('hidden', state.activeTab !== tab);
+      btn.classList.toggle('hidden', finished || state.activeTab !== tab);
       btn.classList.toggle('cancel', active);
       btn.disabled = state.starting || state.cancelling;
       btn.querySelector('span').textContent = active
@@ -791,8 +952,8 @@
 
   function resetStatus() {
     dom.logConsole.textContent = '';
-    dom.progressBar.style.width = '0%';
-    dom.btnOpenResult.classList.add('hidden');
+    state.queue = null;
+    setStatus(t('Processing'), 'active');
   }
 
   function appendLog(line) {
@@ -812,6 +973,7 @@
       'Conflicting results: {n} of {total}.\nSave alongside or overwrite existing results? Jobs with the same target will receive distinct names. Source files are always protected.',
       { n: conflictData.existing_count, total: conflictData.total_count }
     );
+    setStatus(t('Path conflict'), 'warning');
     dom.modalConflict.showModal();
   }
 
@@ -1070,14 +1232,20 @@
     window.pywebview.api.open_log_folder();
   };
 
-  // Result open button
-  dom.btnOpenResult.onclick = async () => {
-    const target = dom.btnOpenResult.getAttribute('data-result');
-    if (target) {
-      const res = await window.pywebview.api.open_path(target);
+  async function openResult(path) {
+    if (!path) return;
+    try {
+      const res = await window.pywebview.api.open_path(path);
       if (res?.status === 'error') setStatus(res.message, 'error');
-    }
+    } catch (e) { setStatus(String(e), 'error'); }
+  }
+
+  dom.btnOpenResult.onclick = () => openResult(state.queue?.result?.result_path);
+  dom.btnQueueBack.onclick = () => {
+    switchTab(state.activeTab, false);
+    forms[state.activeTab].files.focus();
   };
+  dom.btnShowQueue.onclick = () => switchTab(state.queue.tab, true);
 
   // Components Modal
   dom.btnComponents.onclick = async () => {
@@ -1259,6 +1427,7 @@
       if (document.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopPropagation();
+      if (state.showingQueue) switchTab(state.activeTab, false);
       forms[state.activeTab].files.click();
     } else if (isCtrlOrMeta && isEnter) {
       const hasOpenModal = document.querySelector('dialog[open]');
@@ -1294,52 +1463,47 @@
   // -------------------------------------------------- Pywebview Callbacks API
 
   window.docforge = {
-    onProgress: ({ done, total, name }) => {
-      const pct = Math.round((done / total) * 100);
-      dom.progressBar.style.width = `${pct}%`;
-      dom.progressCount.textContent = `${done} / ${total}`;
-      setStatus(`${done} / ${total}: ${name}`);
+    onBatchStarted: plan => {
+      state.runningTab = plan.tab;
+      displayQueue(plan);
+      setStatus(t('Processing'), 'active');
     },
 
-    onMessage: (msg) => {
+    onJobStarted: ({ batch_id, job_id }) => {
+      const q = state.queue;
+      if (!q || q.result || q.batch_id !== batch_id) return;
+      const job = q.jobs[job_id];
+      if (job.status !== 'queued') return;
+      job.status = 'running';
+      renderJob(job);
+    },
+
+    onProgress: ({ batch_id, job, done, total }) => {
+      const q = state.queue;
+      if (!q || q.result || q.batch_id !== batch_id) return;
+      q.jobs[job.job_id] = job;
+      if (job.status === 'cancelled') q.cancelled = (q.cancelled || 0) + 1;
+      q.processed = q.jobs.length - total + done - (q.cancelled || 0);
+      renderJob(job);
+      renderQueueSummary();
+    },
+
+    onMessage: msg => {
       appendLog(msg);
-      setStatus(msg);
+      if (!state.runningTab) setStatus(msg);
     },
 
-    onCancelling: ({ tab }) => {
-      if (state.runningTab !== tab) return;
+    onCancelling: ({ tab, batch_id }) => {
+      if (state.runningTab !== tab || state.queue?.batch_id !== batch_id) return;
       state.cancelling = true;
+      renderQueueSummary();
       renderBatchButtons();
     },
 
-    onCompleted: ({ ok, failed, result_path, tab, extra, cancelled, cancelled_count }) => {
-      setButtonRunning(tab, false);
-      const isSuccess = ok > 0 && failed === 0;
-      if (cancelled) {
-        setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.', { n: cancelled_count, ok, failed }), 'warning');
-        dom.btnOpenResult.classList.add('hidden');
-      } else if (isSuccess) {
-        const message = t('✓ Done: {ok} files → {path}', { ok, path: result_path });
-        setStatus(message, 'success');
-        appendLog(message);
-        dom.btnOpenResult.classList.remove('hidden');
-        dom.btnOpenResult.setAttribute('data-result', result_path);
-        const isDir = tab === 'images' || ok > 1;
-        dom.btnOpenResult.dataset.isDir = String(isDir);
-        dom.btnOpenResultText.textContent = t(isDir ? 'Open folder' : 'Open file');
-      } else if (failed > 0 && ok > 0) {
-        setStatus(t('✓ Done: {ok}, failed: {failed}', { ok, failed }), 'warning');
-      } else {
-        setStatus(t('✗ Could not convert files: {failed}', { failed }), 'error');
-      }
-
-      if (extra && extra.extracted_images) {
-        appendLog(t('ℹ Images extracted: {n}', { n: extra.extracted_images }));
-      }
-    },
+    onCompleted: finishQueue,
 
     onIncomingFiles: ({ paths, tab }) => {
-      if (tab) switchTab(tab);
+      switchTab(tab || state.activeTab, false);
       setInputs(tab || state.activeTab, paths);
     },
     onIncomingFilesAvailable: receiveIncomingFiles,

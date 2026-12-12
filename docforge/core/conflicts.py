@@ -1,6 +1,7 @@
 """Conflict detection and name reservation for conversion jobs."""
 import logging
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from docforge.core.batch import Job
@@ -78,7 +79,7 @@ def apply_unique_names(
     for job in jobs:
         target = Path(job.output_path)
         while True:
-            targets = output_paths(Job(job.input_path, str(target)), is_dir=is_dir, media=media)
+            targets = output_paths(replace(job, output_path=str(target)), is_dir=is_dir, media=media)
             assigned = [path for j in renamed for path, _ in output_paths(j, is_dir=is_dir, media=media)]
             collision = any(same_file(path, p) for path, _ in targets for p in assigned)
             occupied = any(is_occupied(path, directory) for path, directory in targets)
@@ -91,5 +92,5 @@ def apply_unique_names(
             taken.add(path_key(target))
             target = unique_path(job.output_path, taken)
         taken.update(path_key(path) for path, _ in targets)
-        renamed.append(Job(job.input_path, str(target)))
+        renamed.append(replace(job, output_path=str(target)))
     return renamed

@@ -224,17 +224,43 @@
           <span data-i18n="Only embedded raster images are extracted from PDFs. Whole pages and vector graphics are skipped."></span>
         </div>
       </section>
+      <section id="queue" class="hidden" aria-labelledby="queueTitle">
+        <div class="queue-heading">
+          <h2 id="queueTitle"></h2>
+          <span id="progressCount"></span>
+        </div>
+        <div class="progress-bar-bg" id="progressWrap" role="progressbar" aria-labelledby="queueTitle">
+          <div class="progress-bar-fill" id="progressBar"></div>
+        </div>
+        <div class="queue-folder">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l2 3h9q1 0 1 1v2M3 20h16l3-10H5L2 19Z"/></svg>
+          <span id="queueDirectory"></span>
+        </div>
+        <ol id="queueList"></ol>
+        <div class="form-note hidden" id="queueNote">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.2"/></svg>
+          <span></span>
+        </div>
+      </section>
     </main>
+
+    <template id="queueItem">
+      <li class="queue-row">
+        <span class="paper" aria-hidden="true"></span>
+        <div class="queue-file">
+          <div class="source-name"></div>
+          <span class="queue-detail"></span>
+          <button class="queue-open"></button>
+        </div>
+        <div class="queue-state">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path/></svg>
+          <span></span>
+        </div>
+      </li>
+    </template>
 
     <!-- Status & Progress Console Section -->
     <section class="status-card" id="statusCard">
-      <div class="progress-wrap" id="progressWrap">
-        <div class="progress-bar-bg">
-          <div class="progress-bar-fill" id="progressBar"></div>
-        </div>
-        <span class="progress-text" id="progressCount"></span>
-      </div>
-
       <div class="status-message-row">
         <div class="status-msg" id="statusMessage" role="status">
           <span class="status-dot"></span>
@@ -242,7 +268,9 @@
         </div>
         <div class="status-actions">
           <button class="btn btn-link btn-sm" id="btnToggleLog" aria-controls="logConsoleWrap" aria-expanded="false"><span id="btnToggleLogText" data-i18n="Details">Подробнее</span> <span id="btnToggleLogArrow">▾</span></button>
-          <button class="btn btn-success btn-sm hidden" id="btnOpenResult">
+          <button class="btn btn-link hidden" id="btnShowQueue" aria-controls="queue"></button>
+          <button class="btn btn-secondary hidden" id="btnQueueBack" data-i18n="Back">Назад</button>
+          <button class="btn btn-primary hidden" id="btnOpenResult">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             <span id="btnOpenResultText" data-i18n="Open">Открыть</span>
           </button>

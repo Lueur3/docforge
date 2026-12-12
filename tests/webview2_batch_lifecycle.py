@@ -49,6 +49,9 @@ def check_lifecycle(page, run: Path, app) -> dict:
     page.locator("#panConvertBtn").click()
     page.wait_for_function("() => document.querySelector('#panConvertBtn').classList.contains('cancel') && !document.querySelector('#panConvertBtn').disabled")
     wait_until(lambda: any(row["Name"].lower() == "pandoc.exe" for row in app.process_commands()))
+    expect(page.locator('#queueList [data-status="running"]').first).to_be_visible()
+    expect(page.locator('#queueList [data-status="queued"]').first).to_be_attached()
+    page.screenshot(path=str(root / "running.png"), animations="disabled")
     rejected = page.evaluate("a => window.pywebview.api.start_markitdown([a[0]], a[1], false)",
                             [str(small), str(root / "backend-forbidden.md")])
     assert rejected["status"] == "busy" and rejected["batch"]["tab"] == "pandoc"
@@ -67,6 +70,8 @@ def check_lifecycle(page, run: Path, app) -> dict:
     assert cancelled["ok"] + cancelled["failed"] + cancelled["cancelled_count"] == len(paths)
     expect(page.locator("#statusText")).to_contain_text("Partial results")
     expect(page.locator("#btnOpenResult")).to_be_hidden()
+    expect(page.locator('#queueList [data-status="cancelled"]')).to_have_count(cancelled["cancelled_count"])
+    assert int(page.locator("#progressWrap").get_attribute("aria-valuenow")) < 100
     wait_until(lambda: not any(row["Name"].lower() == "pandoc.exe" for row in app.process_commands()))
     page.screenshot(path=str(root / "cancelled.png"))
 
