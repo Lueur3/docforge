@@ -62,7 +62,7 @@ main()
             parts = shlex.split(command.replace('%1', str(fixture)), posix=False)
             paths = [Path(p.strip('"')) for p in parts[1:]]
             assert app.secondary_launch(paths) == 0
-            wait_until(lambda: page.locator('#panInputs').input_value() == str(fixture))
+            wait_until(lambda: page.locator('#panInputs .source-info').get_attribute('title') == str(fixture))
             result['registered_command_handoff'] = True
             from docforge.core import winintegration as wi
             shortcut = run / 'SendTo/DocForge.lnk'
@@ -73,7 +73,7 @@ main()
             second = run / 'второй файл.md'
             second.write_text(fixture.read_text(encoding='utf-8'), encoding='utf-8')
             assert app.secondary_launch([Path(data['arguments'].strip('"')), second]) == 0
-            wait_until(lambda: page.locator('#panInputs').input_value() == str(second))
+            wait_until(lambda: page.locator('#panInputs .source-info').get_attribute('title') == str(second))
             result['shortcut_target_handoff'] = True
             result['conversion'] = conversion_baseline(page, run, fixture)
             assert all(item['success'] for item in result['conversion'].values()), result['conversion']

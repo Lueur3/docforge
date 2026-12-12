@@ -156,6 +156,62 @@ def check_shell(page, root: Path) -> int:
     return screens
 
 
+def check_document_forms(page, root: Path, picker, source: Path) -> None:
+    """Exercise the rendered rows, selection transitions and audio cancellation."""
+    dest = root / "экспорт"
+    page.locator("#panOutput").fill(str(dest))
+    page.locator("#panBrowseFiles").click()
+    picker.choose(page, source)
+    expect(page.locator("#panInputs .source-name")).to_have_text(["one.MD", "two.txt", source.name])
+    for ext in ("pdf", "html"):
+        page.locator("#panFormatSelect").select_option(ext)
+        expect(page.locator("#panInputs .proposed span")).to_have_text(
+            [f"one.{ext}", f"two.{ext}", f"{source.stem}.{ext}"])
+        expect(page.locator("#panOutput")).to_have_value(str(dest))
+    remove = page.locator("#panInputs .remove-source").first
+    remove.click()
+    expect(remove).to_be_focused()
+    page.keyboard.press("Space")
+    expect(page.locator("#panOutput")).to_have_value(str(dest / source.with_suffix(".html").name))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
+    remove.click()
+    expect(page.locator("#panBrowseFiles")).to_be_focused()
+    expect(page.locator("#pane-pandoc .source-empty")).to_be_visible()
+    expect(page.locator("#panOutput")).to_have_value("")
+
+    def select(tab, paths):
+        page.evaluate("d => window.docforge.onIncomingFiles(d)",
+                      {"tab": tab, "paths": list(map(str, paths))})
+
+    # No audio or external request is needed to verify the consent boundary.
+    audio = root / "test.WAV"
+    select("markitdown", [root / "scan/two.txt", audio])
+    expect(page.locator("#midOutput")).to_have_value(str(root / "scan"))
+    page.keyboard.press("Control+Enter")
+    expect(page.locator("#modalAudio")).to_be_visible()
+    expect(page.locator("#audioNotice")).to_contain_text("Google")
+    expect(page.locator('#modalAudio [value="cancel"]')).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#modalAudio")).to_be_hidden()
+    expect(page.locator("body.converting")).to_have_count(0)
+    assert not (root / "scan/two.md").exists()
+
+    pdf = root.parent / "картинка.pdf"
+    select("markitdown", [pdf])
+    expect(page.locator("#midPdfNote")).to_be_visible()
+    expect(page.locator("#midOutput")).to_have_value(str(pdf.with_suffix(".md")))
+    select("images", [pdf, root / "other" / pdf.name])
+    expect(page.locator("#imgInputs .source-dir")).to_have_text([str(pdf.parent), str(root / "other")])
+    expect(page.locator("#imgInputs .proposed span")).to_have_text(["картинка_images"] * 2)
+    page.locator("#imgDest").fill(str(dest))
+    page.locator("#imgInputs .remove-source").last.click()
+    expect(page.locator("#imgDest")).to_have_value(str(dest / "картинка_images"))
+    page.locator('[data-tab="markitdown"]').click()
+    expect(page.locator("#midInputs .source-name")).to_have_text(pdf.name)
+    page.locator('[data-tab="pandoc"]').click()
+    expect(page.locator("#panOutput")).to_have_value("")
+
+
 def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = False) -> dict:
     root = run / "interface"
     root.mkdir(exist_ok=True)
@@ -207,7 +263,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
         # Restore an input through the persisted Recent menu, then repeat the conversion.
         page.locator("#panRecentBtn").click()
         page.locator("#panRecentMenu button").filter(has_text=second.name).first.click()
-        expect(page.locator("#panInputs")).to_have_value(str(second))
+        expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(second))
         convert(root / "повтор после перезапуска.html")
         results["restored_settings_preset_recent_and_conversion"] = True
         # Delete custom preset through the real confirmation dialog.
@@ -226,10 +282,10 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     page.locator('.nav-tab[data-tab="pandoc"]').click()
     page.locator("#panBrowseFiles").click()
     picker.choose(page, source)
-    expect(page.locator("#panInputs")).to_have_value(str(source))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
     page.locator("#panBrowseFiles").click()
     picker.choose(page, cancel=True)
-    expect(page.locator("#panInputs")).to_have_value(str(source))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
     results["native_file_dialog_and_cancel"] = True
 
     folder = root / "scan"
@@ -241,15 +297,17 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     (folder / "nested/skip.md").write_text("skip", encoding="utf-8")
     page.locator("#panBrowseFolder").click()
     picker.choose(page, folder)
-    expect(page.locator("#panInputs")).to_have_value("2 files: one.MD, two.txt")
+    expect(page.locator("#panInputs .source-name")).to_have_text(["one.MD", "two.txt"])
     results["native_folder_scan_nonrecursive"] = True
     empty = root / "empty"
     empty.mkdir()
     page.locator("#panBrowseFolder").click()
     picker.choose(page, empty)
     expect(page.locator("#statusText")).to_have_text("No supported files found in this folder.")
-    expect(page.locator("#panInputs")).to_have_value("2 files: one.MD, two.txt")
+    expect(page.locator("#panInputs .source-name")).to_have_text(["one.MD", "two.txt"])
     results["empty_folder_recovery"] = True
+    check_document_forms(page, root, picker, source)
+    results["document_forms_and_audio_cancel"] = True
 
     # Browser delivers real filesystem-backed Files. No direct Python/JS handoff call.
     client = page.context.new_cdp_session(page)
@@ -262,7 +320,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     }""")
     for kind in ("dragEnter", "dragOver", "drop"):
         client.send("Input.dispatchDragEvent", {"type": kind, "x": 180, "y": 220, "data": data})
-    expect(page.locator("#panInputs")).to_have_value(str(source))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(source))
     drop = page.evaluate("() => window.__nativeDrop")
     assert drop == {"trusted": True, "names": [source.name]}, drop
     results["webview2_filesystem_drop"] = drop
@@ -324,7 +382,7 @@ def check_interface(page, run: Path, app, *, restart: bool, open_docx: bool = Fa
     expect(page.locator("#statusText")).to_contain_text("no longer exists")
     results["open_missing_result_error"] = True
     assert app.secondary_launch([second]) == 0
-    expect(page.locator("#panInputs")).to_have_value(str(second))
+    expect(page.locator("#panInputs .source-info")).to_have_attribute("title", str(second))
     convert(root / "второй экземпляр.html")
     assert len([p for p in app.process_commands() if p["Name"].lower() == "docforge.exe"]) == 1
     results["second_exe_handoff_and_conversion"] = True

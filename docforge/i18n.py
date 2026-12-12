@@ -112,6 +112,35 @@ RU: dict[str, str] = {
     "No supported files found in this folder.": "В выбранной папке не найдено поддерживаемых файлов.",
 
     # --- input selector ----------------------------------------------------
+    "Source file": "Исходный файл",
+    "Source files": "Исходные файлы",
+    "Files": "Файлы",
+    "Add files": "Добавить файлы",
+    "Remove from selection": "Убрать из списка",
+    "Suggested name before conflict resolution": "Предварительное имя до разрешения конфликтов",
+    "Markdown file": "Файл Markdown",
+    "Markdown folder": "Папка для Markdown",
+    "Output file": "Выходной файл",
+    "Output folder": "Папка результата",
+    "Image folder": "Папка для изображений",
+    "Select image folder": "Выбрать папку для изображений",
+    "Output format": "Формат вывода",
+    "PDF engine": "PDF-движок",
+    "Margins": "Поля страницы",
+    "Code highlight style": "Подсветка кода",
+    "Conversion settings": "Настройки конвертации",
+    "Preset": "Пресет",
+    "Delete preset": "Удалить пресет",
+    "Save images alongside Markdown": "Извлекать изображения рядом с Markdown",
+    "Embedded images are saved in a folder ending in _media.":
+        "Для встроенных изображений создаётся папка с суффиксом _media.",
+    "PDF conversion reads the text layer only. Use Images for embedded pictures.":
+        "Из PDF в Markdown попадает только текстовый слой. Для встроенных картинок используйте раздел «Изображения».",
+    "Only embedded raster images are extracted from PDFs. Whole pages and vector graphics are skipped.":
+        "Из PDF извлекаются встроенные растровые изображения. Целые страницы и векторные схемы пропускаются.",
+    "Speech recognition": "Распознавание речи",
+    "MarkItDown sends audio to Google for speech recognition (en-US). This can include recordings inside ZIP archives. Continue only if you can share these recordings.":
+        "Для распознавания речи (en-US) MarkItDown отправляет аудио в Google. Это может касаться и записей в ZIP-архивах. Продолжайте, только если эти записи можно передавать сервису.",
     "Path to a file, or several files...": "Путь к файлу или несколько файлов...",
     "Select one or more files (Ctrl+O). Files can also be dropped onto the window.":
         "Выбрать один или несколько файлов (Ctrl+O). Файлы также можно перетащить в окно.",

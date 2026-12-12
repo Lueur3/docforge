@@ -375,7 +375,7 @@ def probe(port: int, run: Path, fixture: Path, expected_theme: str | None,
         from docforge import __version__
         if state["version"] != __version__ or page.locator("#appVersion").inner_text() != f"v{__version__}":
             raise RuntimeError("API or displayed version differs from the Python package")
-        page.wait_for_function("path => document.querySelector('#panInputs').value === path",
+        page.wait_for_function("path => document.querySelector('#panInputs .source-info')?.title === path",
                                arg=str(fixture))
         page.locator('.nav-tab[data-tab="pandoc"]').click()
         page.locator("#pane-pandoc.active").wait_for()

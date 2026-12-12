@@ -62,78 +62,89 @@
       </div>
     </header>
 
+    <template id="sourcePicker">
+      <div class="source-heading">
+        <h2></h2>
+        <span class="source-count"></span>
+      </div>
+      <div class="source-controls">
+        <button class="btn btn-secondary" data-control="BrowseFiles" aria-keyshortcuts="Control+O">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg><span data-i18n="Files">Файлы</span>
+        </button>
+        <button class="btn btn-secondary" data-control="BrowseFolder" data-tooltip="Take every supported file from a folder">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l2 3h9q1 0 1 1v2M3 20h16l3-10H5L2 19Z"/></svg><span data-i18n="Folder">Папка</span>
+        </button>
+        <div class="dropdown-container">
+          <button class="btn btn-icon" data-control="RecentBtn" data-tooltip="Recent files" aria-expanded="false">
+            <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 3"/></svg>
+          </button>
+          <div class="dropdown-menu" data-control="RecentMenu"></div>
+        </div>
+      </div>
+      <button class="source-empty">
+        <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 16v4h18v-4M12 3v12m-5-5 5 5 5-5"/></svg>
+        <span data-i18n="Drop files here">Перетащите файлы сюда</span>
+        <small></small>
+      </button>
+      <ol class="source-list" data-control="Inputs"></ol>
+    </template>
+
+    <template id="sourceRow">
+      <li class="source-row">
+        <span class="paper" aria-hidden="true"></span>
+        <div class="source-info"><div class="source-name"></div><div class="source-dir"></div></div>
+        <div class="proposed">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18m-6-6 6 6-6 6"/></svg>
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l2 3h9q1 0 1 1v2M3 20h16l3-10H5L2 19Z"/></svg>
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v5h5M12 10v8m-3-3 3 3 3-3"/></svg>
+          <span></span>
+        </div>
+        <button class="remove-source"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </li>
+    </template>
+
     <!-- Main Content Area -->
     <main class="main-content">
       <!-- TAB 1: MARKITDOWN -->
       <section class="tab-pane active" id="pane-markitdown">
-        <div class="pane-header">
-          <p class="pane-description" data-i18n="Convert any supported file to Markdown with Microsoft MarkItDown.">
-            Конвертация любого поддерживаемого файла в Markdown с помощью Microsoft MarkItDown.
-          </p>
-        </div>
+        <div class="source-picker" data-prefix="mid"></div>
 
         <div class="form-group">
-          <label for="midInputs" class="form-label" data-i18n="Input files:">Входные файлы:</label>
-          <div class="input-row">
-            <input type="text" class="input-text" id="midInputs" aria-keyshortcuts="Control+O" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
-            <button class="btn btn-secondary" id="midBrowseFiles" data-i18n="Browse">Обзор</button>
-            <button class="btn btn-secondary" id="midBrowseFolder" data-i18n="Folder">Папка</button>
-            <div class="dropdown-container">
-              <button class="btn btn-icon" id="midRecentBtn" title="Недавние файлы" data-tooltip="Recent files">▾</button>
-              <div class="dropdown-menu" id="midRecentMenu"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="midOutput" class="form-label" id="midOutputLabel" data-i18n="Output file (.md):">Выходной файл (.md):</label>
+          <label for="midOutput" class="form-label" id="midOutputLabel"></label>
           <div class="input-row">
             <input type="text" class="input-text" id="midOutput" placeholder="Куда сохранить результат..." data-i18n-placeholder="Where to save the result...">
-            <button class="btn btn-secondary" id="midBrowseOutput" data-i18n="Browse">Обзор</button>
+            <button class="btn btn-icon" id="midBrowseOutput" data-tooltip="Where to save the result"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l2 3h9q1 0 1 1v2M3 20h16l3-10H5L2 19Z"/></svg></button>
           </div>
         </div>
 
         <div class="form-options">
           <label class="checkbox-label">
             <input type="checkbox" id="midExtractImages" checked>
-            <span data-i18n="Extract images into a folder next to the file">Извлекать изображения в отдельную папку рядом с файлом</span>
+            <span data-i18n="Save images alongside Markdown">Извлекать изображения рядом с Markdown</span>
           </label>
+          <p class="media-note" id="midMediaNote" data-i18n="Embedded images are saved in a folder ending in _media."></p>
         </div>
-
+        <div class="form-note hidden" id="midPdfNote">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.2"/></svg>
+          <span data-i18n="PDF conversion reads the text layer only. Use Images for embedded pictures."></span>
+        </div>
       </section>
 
       <!-- TAB 2: PANDOC -->
       <section class="tab-pane" id="pane-pandoc">
-        <div class="pane-header">
-          <p class="pane-description" data-i18n="Two-way conversion of document formats via Pandoc.">
-            Полноценная двунаправленная конвертация форматов документов через Pandoc.
-          </p>
-        </div>
-
-        <div class="form-group">
-          <label for="panInputs" class="form-label" data-i18n="Input files:">Входные файлы:</label>
-          <div class="input-row">
-            <input type="text" class="input-text" id="panInputs" aria-keyshortcuts="Control+O" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
-            <button class="btn btn-secondary" id="panBrowseFiles" data-i18n="Browse">Обзор</button>
-            <button class="btn btn-secondary" id="panBrowseFolder" data-i18n="Folder">Папка</button>
-            <div class="dropdown-container">
-              <button class="btn btn-icon" id="panRecentBtn" title="Недавние файлы" data-tooltip="Recent files">▾</button>
-              <div class="dropdown-menu" id="panRecentMenu"></div>
-            </div>
-          </div>
-        </div>
+        <div class="source-picker" data-prefix="pan"></div>
 
         <div class="form-row-grid">
           <div class="form-group">
-            <label for="panFormatSelect" class="form-label" data-i18n="Output format:">Выходной формат:</label>
+            <label for="panFormatSelect" class="form-label" data-i18n="Output format">Выходной формат:</label>
             <select class="input-select" id="panFormatSelect"></select>
           </div>
 
           <div class="form-group">
-            <label for="panOutput" class="form-label" id="panOutputLabel" data-i18n="Output file:">Выходной файл:</label>
+            <label for="panOutput" class="form-label" id="panOutputLabel"></label>
             <div class="input-row">
               <input type="text" class="input-text" id="panOutput" placeholder="Куда сохранить результат..." data-i18n-placeholder="Where to save the result...">
-              <button class="btn btn-secondary" id="panBrowseOutput" data-i18n="Browse">Обзор</button>
+              <button class="btn btn-icon" id="panBrowseOutput" data-tooltip="Where to save the result"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l2 3h9q1 0 1 1v2M3 20h16l3-10H5L2 19Z"/></svg></button>
             </div>
           </div>
         </div>
@@ -142,41 +153,42 @@
         <div class="collapsible-card" id="panSettingsCard">
           <button class="collapsible-header" id="panSettingsToggle" aria-controls="panSettingsBody" aria-expanded="false">
             <span class="collapsible-title">
-              <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-              <span data-i18n="Settings">Настройки</span>
+              <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7h3m5 0h12M2 17h12m5 0h3M10 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm9 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg>
+              <span data-i18n="Conversion settings">Настройки конвертации</span>
             </span>
             <span class="collapsible-badge" id="panActivePresetName"></span>
+            <svg class="symbol chevron-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
           </button>
 
           <div class="collapsible-body" id="panSettingsBody">
             <!-- Presets Bar -->
             <div class="presets-row">
               <div class="preset-select-wrap">
-                <label for="panPresetSelect" class="form-sublabel" data-i18n="Presets:">Пресеты:</label>
+                <label for="panPresetSelect" class="form-sublabel" data-i18n="Preset">Пресет</label>
                 <select class="input-select select-sm" id="panPresetSelect"></select>
               </div>
               <div class="preset-actions">
-                <button class="btn btn-secondary btn-sm" id="panSavePresetBtn" data-i18n="Save">Сохранить</button>
-                <button class="btn btn-secondary btn-sm" id="panDeletePresetBtn" data-i18n="Delete">Удалить</button>
+                <button class="btn btn-icon" id="panSavePresetBtn" data-tooltip="Save preset"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3ZM7 3v6h9V3M7 21v-8h10v8"/></svg></button>
+                <button class="btn btn-icon" id="panDeletePresetBtn" data-tooltip="Delete preset"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/></svg></button>
               </div>
             </div>
 
             <div class="options-grid">
               <div class="pdf-options-box" id="panPdfOptions">
                 <div class="option-field">
-                  <label for="panEngineSelect" class="form-sublabel" data-i18n="PDF engine:">PDF-движок:</label>
+                  <label for="panEngineSelect" class="form-sublabel" data-i18n="PDF engine">PDF-движок:</label>
                   <select class="input-select select-sm" id="panEngineSelect">
                     <option value="chromium">Chromium</option>
                     <option value="latex">LaTeX</option>
                   </select>
                 </div>
                 <div class="option-field">
-                  <label for="panMargin" class="form-sublabel" data-i18n="Margins:">Поля страницы:</label>
+                  <label for="panMargin" class="form-sublabel" data-i18n="Margins">Поля страницы:</label>
                   <input type="text" class="input-text input-sm" id="panMargin" value="2cm" placeholder="2cm">
                 </div>
               </div>
               <div class="option-field">
-                <label for="panHighlightSelect" class="form-sublabel" data-i18n="Code highlight style:">Подсветка кода:</label>
+                <label for="panHighlightSelect" class="form-sublabel" data-i18n="Code highlight style">Подсветка кода:</label>
                 <select class="input-select select-sm" id="panHighlightSelect"></select>
               </div>
             </div>
@@ -194,38 +206,23 @@
             <p class="form-sublabel" id="panOptionsNote"></p>
           </div>
         </div>
-
       </section>
 
       <!-- TAB 3: IMAGES -->
       <section class="tab-pane" id="pane-images">
-        <div class="pane-header">
-          <p class="pane-description" data-i18n="Extracting images from files (docx, pptx, pdf, epub and others)">
-            Извлечение изображений из файлов (docx, pptx, pdf, epub и др.)
-          </p>
-        </div>
+        <div class="source-picker" data-prefix="img"></div>
 
         <div class="form-group">
-          <label for="imgInputs" class="form-label" data-i18n="Input files:">Входные файлы:</label>
-          <div class="input-row">
-            <input type="text" class="input-text" id="imgInputs" aria-keyshortcuts="Control+O" placeholder="Путь к файлу или несколько файлов..." data-i18n-placeholder="Path to a file, or several files..." readonly>
-            <button class="btn btn-secondary" id="imgBrowseFiles" data-i18n="Browse">Обзор</button>
-            <button class="btn btn-secondary" id="imgBrowseFolder" data-i18n="Folder">Папка</button>
-            <div class="dropdown-container">
-              <button class="btn btn-icon" id="imgRecentBtn" title="Недавние файлы" data-tooltip="Recent files">▾</button>
-              <div class="dropdown-menu" id="imgRecentMenu"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="imgDest" class="form-label" id="imgDestLabel" data-i18n="Image folder:">Папка для изображений:</label>
+          <label for="imgDest" class="form-label" id="imgDestLabel"></label>
           <div class="input-row">
             <input type="text" class="input-text" id="imgDest" placeholder="Куда сохранить изображения..." data-i18n-placeholder="Where to save the images...">
-            <button class="btn btn-secondary" id="imgBrowseDest" data-i18n="Browse">Обзор</button>
+            <button class="btn btn-icon" id="imgBrowseDest" data-tooltip="Select image folder"><svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l2 3h9q1 0 1 1v2M3 20h16l3-10H5L2 19Z"/></svg></button>
           </div>
         </div>
-
+        <div class="form-note">
+          <svg class="symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v6m0-10v.2"/></svg>
+          <span data-i18n="Only embedded raster images are extracted from PDFs. Whole pages and vector graphics are skipped."></span>
+        </div>
       </section>
     </main>
 
@@ -293,6 +290,21 @@
         <span class="drop-sub" data-i18n="Supported formats will be routed automatically">Поддерживаемые форматы определятся автоматически</span>
       </div>
     </div>
+
+    <dialog class="modal-dialog" id="modalAudio" aria-labelledby="audioTitle" aria-describedby="audioNotice">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" id="audioTitle" data-i18n="Speech recognition"></h3>
+        </div>
+        <div class="modal-body">
+          <p id="audioNotice" data-i18n="MarkItDown sends audio to Google for speech recognition (en-US). This can include recordings inside ZIP archives. Continue only if you can share these recordings."></p>
+        </div>
+        <form method="dialog" class="modal-footer">
+          <button class="btn btn-secondary" value="cancel" data-i18n="Cancel" autofocus></button>
+          <button class="btn btn-primary" value="continue" data-i18n="Continue"></button>
+        </form>
+      </div>
+    </dialog>
 
     <!-- MODAL: CONFLICT RESOLUTION -->
     <dialog class="modal-dialog" id="modalConflict">

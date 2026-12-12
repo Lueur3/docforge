@@ -48,6 +48,23 @@ class TestApi(unittest.TestCase):
         self.assertTrue(res_img["is_dir"])
         self.assertTrue(res_img["path"].endswith("_images"))
 
+    def test_preview_uses_job_names_and_retains_batch_folder(self):
+        root = Path(self.tmp_dir.name)
+        sources = [root / "отчёт.1.docx", root / "report.pptx"]
+        for path in sources:
+            path.touch()
+        paths = list(map(str, sources))
+        dest = str(root / "results")
+        for tab, ext in (("images", ""), ("markitdown", "md"), ("pandoc", "pdf")):
+            with self.subTest(tab=tab):
+                preview = self.api.compute_output_path(paths, tab, ext, dest)
+                jobs = self.api._prepare_jobs(paths, dest, ext, tab == "images", "ask")["jobs"]
+                self.assertEqual(preview["path"], dest)
+                self.assertEqual(preview["names"], [Path(job.output_path).name for job in jobs])
+                last = self.api.compute_output_path(paths[:1], tab, ext, dest)
+                self.assertEqual(last["path"], jobs[0].output_path)
+                self.assertEqual(last["is_dir"], tab == "images")
+
     def test_conflicts_detection(self):
         job1 = Job("C:/test/a.docx", "C:/test/a.docx")
         safe, skipped_self, existing = conflicts.check_conflicts([job1])

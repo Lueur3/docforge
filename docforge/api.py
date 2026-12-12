@@ -31,6 +31,11 @@ log = logging.getLogger(__name__)
 MENU_EXTS = sorted({f".{e}" for e in PANDOC_EXTS + MARKITDOWN_EXTS})
 
 
+def _output_name(source: str, ext: str, images_only: bool) -> str:
+    """Proposed name, before conflict resolution."""
+    return Path(source).stem + ("_images" if images_only else f".{ext}")
+
+
 class Api:
     """Methods exposed directly to the JS frontend via window.pywebview.api."""
 
@@ -264,21 +269,21 @@ class Api:
             log.warning("Ошибка вызова диалога сохранения: %s", e)
             return ""
 
-    def compute_output_path(self, input_paths: list[str], tab: str, ext: str = "md") -> dict[str, Any]:
-        """Compute automatic output path when inputs change."""
+    def compute_output_path(
+        self, input_paths: list[str], tab: str, ext: str = "md", folder: str = "",
+    ) -> dict[str, Any]:
+        """Preview a new selection, optionally retaining a batch destination."""
         if not input_paths:
-            return {"path": "", "is_dir": False}
+            return {"path": "", "is_dir": False, "names": []}
 
         is_batch = len(input_paths) > 1
-        first = Path(input_paths[0])
-        if tab == "images":
-            if is_batch:
-                return {"path": str(first.parent), "is_dir": True}
-            return {"path": str(first.with_suffix("")) + "_images", "is_dir": True}
-
-        if is_batch:
-            return {"path": str(first.parent), "is_dir": True}
-        return {"path": str(first.with_suffix(f".{ext}")), "is_dir": False}
+        directory = Path(folder) if folder else Path(input_paths[0]).parent
+        names = [_output_name(path, ext, tab == "images") for path in input_paths]
+        return {
+            "path": str(directory if is_batch else directory / names[0]),
+            "is_dir": is_batch or tab == "images",
+            "names": names,
+        }
 
     # ------------------------------------------------------------- Conversions
 
@@ -321,7 +326,7 @@ class Api:
         else:
             out_dir = Path(target)
             raw_jobs = [
-                Job(p, str(out_dir / (f"{Path(p).stem}_images" if is_dir else f"{Path(p).stem}.{ext}")))
+                Job(p, str(out_dir / _output_name(p, ext, is_dir)))
                 for p in inputs
             ]
 

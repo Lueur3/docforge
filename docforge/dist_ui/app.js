@@ -21,7 +21,6 @@
     installCancelling: false,
     recent: { markitdown: [], pandoc: [], images: [] },
     logFile: '',
-    conflictPending: null, // Holds arguments when conflict dialog is shown
     runningTab: null,
     starting: false,
     cancelling: false,
@@ -32,12 +31,10 @@
     tabs: {
       markitdown: {
         inputs: [],
-        output: '',
         extractImages: true,
       },
       pandoc: {
         inputs: [],
-        output: '',
         format: 'md',
         toc: false,
         numberSections: false,
@@ -48,7 +45,6 @@
       },
       images: {
         inputs: [],
-        output: '',
       },
     },
   };
@@ -74,6 +70,7 @@
     document.querySelectorAll('[data-tooltip]').forEach((el) => {
       const key = el.getAttribute('data-tooltip');
       el.title = t(key);
+      if (el.classList.contains('btn-icon')) el.setAttribute('aria-label', el.title);
     });
     document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
       const key = el.getAttribute('data-i18n-placeholder');
@@ -83,18 +80,9 @@
     renderHighlightStyles();
     renderPresets();
     updateRecentMenus();
-    updateSummaries();
+    for (const tab of Object.keys(forms)) renderSources(tab);
     updateComponentsBadge();
     applyTheme(state.theme);
-
-    const isMidBatch = state.tabs.markitdown.inputs.length > 1;
-    dom.midOutputLabel.textContent = isMidBatch ? t('Output folder:') : t('Output file (.md):');
-
-    const isPanBatch = state.tabs.pandoc.inputs.length > 1;
-    dom.panOutputLabel.textContent = isPanBatch ? t('Output folder:') : t('Output file:');
-
-    const isImgBatch = state.tabs.images.inputs.length > 1;
-    dom.imgDestLabel.textContent = isImgBatch ? t('Folder for the per-file image folders:') : t('Image folder:');
 
     if (dom.btnToggleLogArrow) {
       dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden') ? '▾' : '▴';
@@ -107,7 +95,15 @@
 
   // ----------------------------------------------------------- DOM Selectors
 
+  for (const picker of document.querySelectorAll('.source-picker')) {
+    picker.append(document.getElementById('sourcePicker').content.cloneNode(true));
+    for (const el of picker.querySelectorAll('[data-control]')) {
+      el.id = picker.dataset.prefix + el.dataset.control;
+    }
+  }
+
   const dom = {
+    modalAudio: document.getElementById('modalAudio'),
     // Nav
     navTabs: document.getElementById('navTabs'),
     panes: {
@@ -125,11 +121,6 @@
     btnIntegration: document.getElementById('btnIntegration'),
 
     // MarkItDown
-    midInputs: document.getElementById('midInputs'),
-    midBrowseFiles: document.getElementById('midBrowseFiles'),
-    midBrowseFolder: document.getElementById('midBrowseFolder'),
-    midRecentBtn: document.getElementById('midRecentBtn'),
-    midRecentMenu: document.getElementById('midRecentMenu'),
     midOutput: document.getElementById('midOutput'),
     midOutputLabel: document.getElementById('midOutputLabel'),
     midBrowseOutput: document.getElementById('midBrowseOutput'),
@@ -137,11 +128,6 @@
     midConvertBtn: document.getElementById('midConvertBtn'),
 
     // Pandoc
-    panInputs: document.getElementById('panInputs'),
-    panBrowseFiles: document.getElementById('panBrowseFiles'),
-    panBrowseFolder: document.getElementById('panBrowseFolder'),
-    panRecentBtn: document.getElementById('panRecentBtn'),
-    panRecentMenu: document.getElementById('panRecentMenu'),
     panFormatSelect: document.getElementById('panFormatSelect'),
     panOutput: document.getElementById('panOutput'),
     panOutputLabel: document.getElementById('panOutputLabel'),
@@ -161,11 +147,6 @@
     panConvertBtn: document.getElementById('panConvertBtn'),
 
     // Images
-    imgInputs: document.getElementById('imgInputs'),
-    imgBrowseFiles: document.getElementById('imgBrowseFiles'),
-    imgBrowseFolder: document.getElementById('imgBrowseFolder'),
-    imgRecentBtn: document.getElementById('imgRecentBtn'),
-    imgRecentMenu: document.getElementById('imgRecentMenu'),
     imgDest: document.getElementById('imgDest'),
     imgDestLabel: document.getElementById('imgDestLabel'),
     imgBrowseDest: document.getElementById('imgBrowseDest'),
@@ -325,13 +306,63 @@
     return t('{n} files: ', { n: paths.length }) + names + tail;
   }
 
-  function updateSummaries() {
-    dom.midInputs.value = summarizePaths(state.tabs.markitdown.inputs);
-    dom.panInputs.value = summarizePaths(state.tabs.pandoc.inputs);
-    dom.imgInputs.value = summarizePaths(state.tabs.images.inputs);
-    dom.midInputs.title = state.tabs.markitdown.inputs.join('\n');
-    dom.panInputs.title = state.tabs.pandoc.inputs.join('\n');
-    dom.imgInputs.title = state.tabs.images.inputs.join('\n');
+  function showProposedName(el, name) {
+    el.textContent = name || '';
+    el.title = t('Suggested name before conflict resolution') + '\n' + el.textContent;
+  }
+
+  function renderSources(tab) {
+    const { picker, list, files, label, singleLabel, batchLabel } = forms[tab];
+    const { inputs, names } = state.tabs[tab];
+    const single = inputs.length === 1;
+    const batch = inputs.length > 1;
+    picker.classList.toggle('single', single);
+    picker.classList.toggle('batch', batch);
+    const title = t(single ? 'Source file' : 'Source files');
+    picker.querySelector('h2').textContent = title;
+    list.setAttribute('aria-label', title);
+    picker.querySelector('.source-count').textContent = inputs.length;
+    picker.querySelector('small').textContent = (state.inputExtensions[tab] || []).join('\u00a0· ').toUpperCase();
+    files.querySelector('span').textContent = t(single ? 'Browse' : 'Files');
+    files.title = t(batch ? 'Add files' : 'Select files');
+    label.textContent = t(batch ? batchLabel : singleLabel);
+    if (tab === 'markitdown') {
+      document.getElementById('midPdfNote').classList.toggle('hidden', !inputs.some(p => /\.pdf$/i.test(p)));
+    }
+
+    const rows = document.createDocumentFragment();
+    const filenames = inputs.map(p => p.split(/[\\/]/).pop());
+    const seen = new Set();
+    const duplicates = new Set();
+    for (const name of filenames) {
+      if (seen.has(name)) duplicates.add(name);
+      seen.add(name);
+    }
+    inputs.forEach((path, index) => {
+      const row = document.getElementById('sourceRow').content.firstElementChild.cloneNode(true);
+      const name = filenames[index];
+      const extension = name.includes('.') ? name.split('.').pop().toUpperCase() : '';
+      row.querySelector('.paper').textContent = extension.slice(0, 4);
+      row.querySelector('.source-name').textContent = name;
+      row.querySelector('.source-info').title = path;
+      if (single || duplicates.has(name)) {
+        row.querySelector('.source-dir').textContent = path.slice(0, -name.length).replace(/[\\/]$/, '');
+      }
+      if (batch) {
+        showProposedName(row.querySelector('.proposed span'), names?.[index]);
+      }
+      const remove = row.querySelector('.remove-source');
+      remove.title = t('Remove from selection') + ' · ' + path;
+      remove.setAttribute('aria-label', remove.title);
+      remove.disabled = state.runningTab === tab;
+      remove.onclick = () => {
+        setInputs(tab, inputs.filter((_, i) => i !== index), { keepFolder: true });
+        const next = list.children[Math.min(index, list.children.length - 1)];
+        (next?.querySelector('.remove-source') || files).focus();
+      };
+      rows.append(row);
+    });
+    list.replaceChildren(rows);
   }
 
   function renderFormats() {
@@ -389,7 +420,8 @@
     const name = dom.panPresetSelect.value;
     const isBuiltin = state.builtinPresetNames.includes(name);
     dom.panDeletePresetBtn.disabled = !name || isBuiltin;
-    dom.panActivePresetName.textContent = name ? `[${isBuiltin ? t(name) : name}]` : '';
+    dom.panActivePresetName.textContent = isBuiltin ? t(name) : name;
+    dom.panActivePresetName.title = dom.panActivePresetName.textContent;
   }
 
   function togglePdfOptions(show) {
@@ -487,9 +519,12 @@
   }
 
   function updateRecentMenus() {
-    renderRecentMenu(dom.midRecentMenu, state.recent.markitdown, (paths) => setInputs('markitdown', paths));
-    renderRecentMenu(dom.panRecentMenu, state.recent.pandoc, (paths) => setInputs('pandoc', paths));
-    renderRecentMenu(dom.imgRecentMenu, state.recent.images, (paths) => setInputs('images', paths));
+    for (const [tab, form] of Object.entries(forms)) {
+      renderRecentMenu(form.menu, state.recent[tab], paths => {
+        setInputs(tab, paths);
+        form.recent.focus();
+      });
+    }
   }
 
   function renderRecentMenu(container, recentList, onSelect) {
@@ -516,41 +551,55 @@
 
   // ------------------------------------------------------------- Input Actions
 
-  const outputRevisions = { markitdown: 0, pandoc: 0, images: 0 };
+  const forms = {
+    markitdown: { field: dom.midOutput, browse: dom.midBrowseOutput, label: dom.midOutputLabel,
+      singleLabel: 'Markdown file', batchLabel: 'Markdown folder' },
+    pandoc: { field: dom.panOutput, browse: dom.panBrowseOutput, label: dom.panOutputLabel,
+      singleLabel: 'Output file', batchLabel: 'Output folder' },
+    images: { field: dom.imgDest, browse: dom.imgBrowseDest, label: dom.imgDestLabel,
+      singleLabel: 'Image folder', batchLabel: 'Image folder' },
+  };
 
-  async function setInputs(tab, paths) {
-    if (!paths || paths.length === 0) return;
-    const revision = ++outputRevisions[tab];
-    state.tabs[tab].inputs = paths;
+  function outputExtension(tab) {
+    if (tab === 'pandoc') return state.tabs.pandoc.format;
+    return tab === 'images' ? '' : 'md';
+  }
+
+  async function setInputs(tab, paths, { keepFolder = false, remember = true } = {}) {
+    const form = forms[tab];
+    const selection = state.tabs[tab];
+    const folder = keepFolder && selection.inputs.length > 1 ? form.field.value.trim() : '';
+    const revision = ++form.revision;
+    form.edited = false;
+    selection.inputs = paths;
+    selection.names = [];
+    // A replacement selection invalidates any previous consent or overwrite choice.
+    if (dom.modalAudio.open) dom.modalAudio.close('cancel');
+    if (dom.modalConflict.open) dom.modalConflict.close();
+    setOutput(form.field, paths.length > 1 ? folder : '');
     if (tab === 'pandoc') updatePandocOptions();
-    updateSummaries();
-    window.pywebview.api.remember_inputs(tab, paths).then(recent => {
-      state.recent[tab] = recent;
-      updateRecentMenus();
-    }).catch(e => setStatus(String(e), 'error'));
-
-    // Auto-update output path
-    const ext = tab === 'pandoc' ? state.tabs.pandoc.format : (tab === 'images' ? '' : 'md');
+    renderSources(tab);
+    if (!keepFolder) form.list.scrollTop = 0;
+    if (!paths.length) return;
+    if (remember) {
+      window.pywebview.api.remember_inputs(tab, paths).then(recent => {
+        if (selection.inputs !== paths) return;
+        state.recent[tab] = recent;
+        updateRecentMenus();
+      }).catch(e => setStatus(String(e), 'error'));
+    }
     try {
-      const res = await window.pywebview.api.compute_output_path(paths, tab, ext);
-      if (outputRevisions[tab] !== revision) return;
-      if (res && res.path) {
-        state.tabs[tab].output = res.path;
-        if (tab === 'markitdown') {
-          setOutput(dom.midOutput, res.path);
-          dom.midOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file (.md):');
-        } else if (tab === 'pandoc') {
-          setOutput(dom.panOutput, res.path);
-          dom.panOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file:');
-        } else if (tab === 'images') {
-          setOutput(dom.imgDest, res.path);
-          dom.imgDestLabel.textContent = res.is_dir && paths.length > 1
-            ? t('Folder for the per-file image folders:')
-            : t('Image folder:');
-        }
+      const result = await window.pywebview.api.compute_output_path(paths, tab, outputExtension(tab), folder);
+      if (form.revision !== revision) return;
+      selection.names = result.names;
+      if (paths.length > 1) {
+        form.list.querySelectorAll('.proposed span').forEach((el, i) => {
+          showProposedName(el, result.names[i]);
+        });
       }
+      if (!form.edited) setOutput(form.field, result.path);
     } catch (e) {
-      console.error(e);
+      if (form.revision === revision) setStatus(String(e), 'error');
     }
   }
 
@@ -580,6 +629,7 @@
       pandoc: 'Conversion',
       images: 'Image extraction',
     };
+    closeRecentMenus();
     if (state.activeTab !== tabId) document.querySelector('.main-content').scrollTop = 0;
     state.activeTab = tabId;
     dom.pageTitle.dataset.i18n = titles[tabId];
@@ -599,6 +649,7 @@
 
   async function startConversion(conflictMode = 'ask') {
     const tab = state.activeTab;
+    const revision = forms[tab].revision;
     const tState = state.tabs[tab];
 
     if (state.starting || state.cancelling) return;
@@ -625,14 +676,20 @@
       return;
     }
 
-    let target = '';
-    if (tab === 'markitdown') target = dom.midOutput.value.trim();
-    else if (tab === 'pandoc') target = dom.panOutput.value.trim();
-    else if (tab === 'images') target = dom.imgDest.value.trim();
-
+    const target = forms[tab].field.value.trim();
     if (!target) {
       setStatus(t('Specify where to save the result.'), 'warning');
       return;
+    }
+
+    if (tab !== 'pandoc' && conflictMode === 'ask' &&
+        tState.inputs.some(path => /\.(mp3|wav|m4a|mp4|zip)$/i.test(path))) {
+      const dialog = dom.modalAudio;
+      const selection = tState.inputs;
+      dialog.returnValue = 'cancel';
+      dialog.showModal();
+      await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+      if (dialog.returnValue !== 'continue' || selection !== tState.inputs || state.activeTab !== tab) return;
     }
 
     state.starting = true;
@@ -681,7 +738,7 @@
         setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
       } else if (res && res.status === 'conflict') {
         setButtonRunning(tab, false);
-        showConflictModal(res);
+        if (state.activeTab === tab && forms[tab].revision === revision) showConflictModal(res);
       } else if (res && res.status === 'error') {
         setButtonRunning(tab, false);
         setStatus(res.message, 'error');
@@ -716,6 +773,7 @@
     document.body.classList.toggle('converting', !!state.runningTab);
     for (const [tab, btn] of Object.entries({markitdown: dom.midConvertBtn, pandoc: dom.panConvertBtn, images: dom.imgExtractBtn})) {
       const active = state.runningTab === tab;
+      forms[tab].list.querySelectorAll('.remove-source').forEach(button => { button.disabled = active; });
       btn.classList.toggle('hidden', state.activeTab !== tab);
       btn.classList.toggle('cancel', active);
       btn.disabled = state.starting || state.cancelling;
@@ -750,7 +808,6 @@
   // ------------------------------------------------------------- Modal Handlers
 
   function showConflictModal(conflictData) {
-    state.conflictPending = conflictData;
     dom.conflictMessageText.textContent = t(
       'Conflicting results: {n} of {total}.\nSave alongside or overwrite existing results? Jobs with the same target will receive distinct names. Source files are always protected.',
       { n: conflictData.existing_count, total: conflictData.total_count }
@@ -802,14 +859,13 @@
 
   dom.langBtn.onclick = (e) => {
     e.stopPropagation();
+    closeRecentMenus();
     setLanguageMenu(!dom.langMenu.classList.contains('show'));
   };
 
   document.addEventListener('click', () => {
     setLanguageMenu(false);
-    dom.midRecentMenu.classList.remove('show');
-    dom.panRecentMenu.classList.remove('show');
-    dom.imgRecentMenu.classList.remove('show');
+    closeRecentMenus();
   });
 
   dom.langMenu.addEventListener('click', async (e) => {
@@ -823,71 +879,77 @@
     }
   });
 
-  // MarkItDown Controls
-  dom.midInputs.onclick = () => dom.midBrowseFiles.click();
+  function setOutput(field, path) {
+    field.value = path;
+    field.title = path;
+  }
 
-  dom.midBrowseFiles.onclick = async () => {
-    const paths = await window.pywebview.api.browse_files('markitdown');
-    setInputs('markitdown', paths);
-  };
-
-  dom.midBrowseFolder.onclick = async () => {
-    const res = await window.pywebview.api.browse_folder('markitdown');
-    if (res && res.files && res.files.length > 0) {
-      setInputs('markitdown', res.files);
-    } else if (res && res.folder) {
-      setStatus(t('No supported files found in this folder.'), 'warning');
+  function closeRecentMenus() {
+    for (const { recent, menu } of Object.values(forms)) {
+      if (menu.contains(document.activeElement)) recent.focus();
+      recent.setAttribute('aria-expanded', 'false');
+      menu.classList.remove('show');
     }
-  };
+  }
 
-  dom.midBrowseOutput.onclick = async () => {
-    const isBatch = state.tabs.markitdown.inputs.length > 1;
-    const res = await window.pywebview.api.browse_output(dom.midOutput.value, isBatch, 'md');
-    if (res) { outputRevisions.markitdown++; setOutput(dom.midOutput, res); }
-  };
-
-  dom.midRecentBtn.onclick = (e) => {
-    e.stopPropagation();
-    dom.midRecentMenu.classList.toggle('show');
-  };
+  for (const [tab, form] of Object.entries(forms)) {
+    const picker = dom.panes[tab].querySelector('.source-picker');
+    const control = name => picker.querySelector('[data-control="' + name + '"]');
+    const files = control('BrowseFiles');
+    const recent = control('RecentBtn');
+    const menu = control('RecentMenu');
+    Object.assign(form, { picker, files, recent, menu, list: control('Inputs'), revision: 0 });
+    recent.setAttribute('aria-controls', menu.id);
+    recent.onclick = e => {
+      e.stopPropagation();
+      const open = !menu.classList.contains('show');
+      setLanguageMenu(false);
+      closeRecentMenus();
+      recent.setAttribute('aria-expanded', open);
+      menu.classList.toggle('show', open);
+    };
+    picker.querySelector('.source-empty').onclick = () => files.click();
+    files.onclick = async () => {
+      const paths = await window.pywebview.api.browse_files(tab);
+      if (!paths.length) return;
+      const inputs = state.tabs[tab].inputs;
+      if (inputs.length > 1) {
+        setInputs(tab, [...new Set([...inputs, ...paths])], { keepFolder: true });
+      } else {
+        setInputs(tab, paths);
+      }
+    };
+    control('BrowseFolder').onclick = async () => {
+      const result = await window.pywebview.api.browse_folder(tab);
+      if (result?.files?.length) setInputs(tab, result.files);
+      else if (result?.folder) setStatus(t('No supported files found in this folder.'), 'warning');
+    };
+    form.browse.onclick = async () => {
+      const revision = form.revision;
+      const directory = tab === 'images' || state.tabs[tab].inputs.length > 1;
+      const result = await window.pywebview.api.browse_output(form.field.value, directory, outputExtension(tab));
+      if (result && revision === form.revision) {
+        form.edited = true;
+        setOutput(form.field, result);
+      }
+    };
+    form.field.oninput = () => {
+      form.edited = true;
+      form.field.title = form.field.value;
+    };
+  }
 
   dom.midConvertBtn.onclick = () => startConversion('ask');
+  dom.imgExtractBtn.onclick = () => startConversion('ask');
 
   // Pandoc Controls
-  dom.panInputs.onclick = () => dom.panBrowseFiles.click();
-
-  dom.panBrowseFiles.onclick = async () => {
-    const paths = await window.pywebview.api.browse_files('pandoc');
-    setInputs('pandoc', paths);
-  };
-
-  dom.panBrowseFolder.onclick = async () => {
-    const res = await window.pywebview.api.browse_folder('pandoc');
-    if (res && res.files && res.files.length > 0) {
-      setInputs('pandoc', res.files);
-    } else if (res && res.folder) {
-      setStatus(t('No supported files found in this folder.'), 'warning');
-    }
-  };
-
-  dom.panBrowseOutput.onclick = async () => {
-    const isBatch = state.tabs.pandoc.inputs.length > 1;
-    const res = await window.pywebview.api.browse_output(dom.panOutput.value, isBatch, state.tabs.pandoc.format);
-    if (res) { outputRevisions.pandoc++; setOutput(dom.panOutput, res); }
-  };
-
-  dom.panRecentBtn.onclick = (e) => {
-    e.stopPropagation();
-    dom.panRecentMenu.classList.toggle('show');
-  };
-
   dom.panFormatSelect.onchange = (e) => {
     const ext = e.target.value;
     const changed = state.tabs.pandoc.format !== ext;
     state.tabs.pandoc.format = ext;
     togglePdfOptions(ext === 'pdf');
     if (changed && state.tabs.pandoc.inputs.length > 0) {
-      setInputs('pandoc', state.tabs.pandoc.inputs);
+      setInputs('pandoc', state.tabs.pandoc.inputs, { keepFolder: true, remember: false });
     }
     savePandocSettings();
   };
@@ -924,6 +986,7 @@
     updatePresetButtons();
     if (name && state.presets[name]) {
       const p = state.presets[name];
+      const changed = p.format && p.format !== state.tabs.pandoc.format;
       if (p.format) {
         state.tabs.pandoc.format = p.format;
         dom.panFormatSelect.value = p.format;
@@ -935,8 +998,8 @@
       if (p.engine) dom.panEngineSelect.value = p.engine === 'xelatex' ? 'latex' : p.engine;
       if (p.margin) dom.panMargin.value = p.margin;
       updatePandocOptions();
-      if (state.tabs.pandoc.inputs.length > 0) {
-        setInputs('pandoc', state.tabs.pandoc.inputs);
+      if (changed && state.tabs.pandoc.inputs.length > 0) {
+        setInputs('pandoc', state.tabs.pandoc.inputs, { keepFolder: true, remember: false });
       }
     }
     savePandocSettings();
@@ -992,47 +1055,9 @@
 
   dom.panConvertBtn.onclick = () => startConversion('ask');
 
-  // Images Controls
-  dom.imgInputs.onclick = () => dom.imgBrowseFiles.click();
-
-  dom.imgBrowseFiles.onclick = async () => {
-    const paths = await window.pywebview.api.browse_files('images');
-    setInputs('images', paths);
-  };
-
-  dom.imgBrowseFolder.onclick = async () => {
-    const res = await window.pywebview.api.browse_folder('images');
-    if (res && res.files && res.files.length > 0) {
-      setInputs('images', res.files);
-    } else if (res && res.folder) {
-      setStatus(t('No supported files found in this folder.'), 'warning');
-    }
-  };
-
-  dom.imgBrowseDest.onclick = async () => {
-    const res = await window.pywebview.api.browse_output(dom.imgDest.value, true);
-    if (res) { outputRevisions.images++; setOutput(dom.imgDest, res); }
-  };
-
-  dom.imgRecentBtn.onclick = (e) => {
-    e.stopPropagation();
-    dom.imgRecentMenu.classList.toggle('show');
-  };
-
-  dom.imgExtractBtn.onclick = () => startConversion('ask');
-
-  function setOutput(field, path) {
-    field.value = path;
-    field.title = path;
-  }
-
-  for (const [tab, field] of Object.entries({markitdown: dom.midOutput, pandoc: dom.panOutput, images: dom.imgDest})) {
-    field.addEventListener('input', () => { outputRevisions[tab]++; field.title = field.value; });
-  }
-
   // Details Log toggle
   dom.btnToggleLog.onclick = () => {
-    dom.logConsoleWrap.classList.toggle('hidden');
+    dom.btnToggleLog.setAttribute('aria-expanded', !dom.logConsoleWrap.classList.toggle('hidden'));
     if (dom.btnToggleLogArrow) {
       dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden')
         ? '▾'
@@ -1227,18 +1252,14 @@
 
     if (e.key === 'Escape') {
       setLanguageMenu(false);
-      dom.midRecentMenu.classList.remove('show');
-      dom.panRecentMenu.classList.remove('show');
-      dom.imgRecentMenu.classList.remove('show');
+      closeRecentMenus();
     }
 
     if (isCtrlOrMeta && isKeyO) {
       if (document.querySelector('dialog[open]')) return;
       e.preventDefault();
       e.stopPropagation();
-      if (state.activeTab === 'markitdown') dom.midBrowseFiles.click();
-      else if (state.activeTab === 'pandoc') dom.panBrowseFiles.click();
-      else if (state.activeTab === 'images') dom.imgBrowseFiles.click();
+      forms[state.activeTab].files.click();
     } else if (isCtrlOrMeta && isEnter) {
       const hasOpenModal = document.querySelector('dialog[open]');
       if (!hasOpenModal) {
@@ -1294,7 +1315,6 @@
     onCompleted: ({ ok, failed, result_path, tab, extra, cancelled, cancelled_count }) => {
       setButtonRunning(tab, false);
       const isSuccess = ok > 0 && failed === 0;
-
       if (cancelled) {
         setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.', { n: cancelled_count, ok, failed }), 'warning');
         dom.btnOpenResult.classList.add('hidden');
