@@ -2,15 +2,36 @@
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 
 from check_webview2 import digest, verify_bundle
 
+SOURCE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SOURCE))
+
+
+def verify_licenses(root: Path) -> int:
+    from build_licenses import license_files
+
+    count = 0
+    for source, relative in license_files():
+        target = root / relative
+        if not target.is_file() or not target.stat().st_size or digest(target) != digest(source):
+            raise RuntimeError(f"Missing or changed notice: {relative}")
+        count += 1
+    for name in ("COPYRIGHT.txt", "COPYING.rtf"):
+        path = root / "_internal/licenses/pandoc" / name
+        if not path.is_file() or not path.stat().st_size:
+            raise RuntimeError(f"Missing or empty Pandoc license file: {name}")
+    return count + 2
+
 
 def verify_distribution(dist: Path) -> dict:
     root = dist / "DocForge"
-    build = verify_bundle(root / "DocForge.exe", Path(__file__).resolve().parents[1])
+    build = verify_bundle(root / "DocForge.exe", SOURCE)
+    build["license_files"] = verify_licenses(root)
     version = build["version"]
     setup = dist / f"DocForge-Setup-{version}.exe"
     archive = dist / f"DocForge-Portable-{version}.zip"

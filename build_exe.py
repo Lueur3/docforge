@@ -12,6 +12,7 @@ import sys
 import time
 from pathlib import Path
 
+from build_licenses import copy_licenses
 from docforge import __version__
 
 ROOT = Path(__file__).resolve().parent
@@ -95,6 +96,8 @@ def main() -> None:
     success = run_pyinstaller()
     if not success:
         sys.exit(1)
+
+    copy_licenses(OUTPUT_DIR)
 
     if not iscc_path:
         print("[i] Inno Setup 6 not found. Built only the standalone application.")
