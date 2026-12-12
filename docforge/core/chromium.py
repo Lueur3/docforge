@@ -1,26 +1,44 @@
 import logging
-import os
+import json
 from pathlib import Path
+
+from docforge.core.paths import component_dir
 
 log = logging.getLogger(__name__)
 
 
+def executable_path(browser_type) -> Path:
+    """Use only the revision expected by this driver's Chromium channel."""
+    expected = Path(browser_type.executable_path)
+    for parent in expected.parents:
+        if parent.name.startswith("chromium-"):
+            own = component_dir("chromium") / parent.name / expected.relative_to(parent)
+            if own.is_file():
+                return own
+            break
+    return expected
+
+
+def launch(browser_type, *, executable: Path | None = None):
+    import playwright
+    descriptor = Path(playwright.__file__).parent / "driver" / "package" / "browsers.json"
+    expected = next(item["browserVersion"] for item in json.loads(descriptor.read_text())["browsers"]
+                    if item["name"] == "chromium")
+    browser = browser_type.launch(channel="chromium", executable_path=str(executable or executable_path(browser_type)),
+                                  timeout=15000)
+    if browser.version != expected:
+        browser.close()
+        raise RuntimeError(f"Playwright expects Chromium {expected}, found {browser.version}")
+    return browser
+
+
 def available() -> bool:
-    """True if both the playwright package and a Chromium browser are installed.
-
-    The check is cheap (no browser launch): the package imports and the
-    ms-playwright cache contains a chromium-* directory.
-    """
-    try:
-        import playwright  # noqa: F401
-    except ImportError:
-        return False
-    base_dir = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    base = Path(base_dir) if base_dir else Path(os.getenv("LOCALAPPDATA", "")) / "ms-playwright"
-    return base.is_dir() and any(base.glob("chromium-*"))
+    """A driver, compatible browser and actual PDF printing must all work."""
+    from docforge.core.components import probe_chromium
+    return probe_chromium()["status"] == "ready"
 
 
-def html_to_pdf(html_path: str, out_pdf: str, margin: str = "") -> None:
+def html_to_pdf(html_path: str, out_pdf: str, margin: str = "", *, prepared: bool = False) -> None:
     """Render a local HTML file to PDF with the Chromium engine (browser-style)."""
     from playwright.sync_api import sync_playwright
 
@@ -31,10 +49,12 @@ def html_to_pdf(html_path: str, out_pdf: str, margin: str = "") -> None:
 
     log.info("Chromium: рендер %s → %s (поля=%s)", html_path, out_pdf, margin or "по умолч.")
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = launch(p.chromium)
         try:
             page = browser.new_page()
-            page.goto(Path(html_path).as_uri(), wait_until="networkidle")
+            page.goto(Path(html_path).resolve().as_uri(), wait_until="networkidle")
+            if prepared:
+                page.add_style_tag(content="@media print { body { max-width: none; margin: 0; padding: 0; } }")
             page.pdf(**pdf_kwargs)
         finally:
             browser.close()

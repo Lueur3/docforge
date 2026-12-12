@@ -4,17 +4,38 @@ import logging
 import os
 import subprocess
 import threading
+from concurrent.futures import CancelledError
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from PyQt6.QtCore import QThread, pyqtSignal
-
 from docforge.core.errors import friendly_error
 from docforge.i18n import tr
 
 log = logging.getLogger(__name__)
+
+
+class Signal:
+    """Lightweight pure-Python signal replacement."""
+
+    def __init__(self) -> None:
+        self._slots: list[Callable[..., None]] = []
+
+    def connect(self, slot: Callable[..., None]) -> None:
+        if slot not in self._slots:
+            self._slots.append(slot)
+
+    def disconnect(self, slot: Callable[..., None]) -> None:
+        if slot in self._slots:
+            self._slots.remove(slot)
+
+    def emit(self, *args) -> None:
+        for slot in list(self._slots):
+            try:
+                slot(*args)
+            except Exception as e:
+                log.exception("Ошибка в обработчике сигнала: %s", e)
 
 
 @dataclass(frozen=True)
@@ -41,65 +62,88 @@ def pool_size(job_count: int, *, heavy: bool) -> int:
     return max(1, min(4, os.cpu_count() or 1, job_count))
 
 
-class BatchRunner(QThread):
-    """Runs a list of jobs and reports progress.
-
-    `fn` performs one conversion and raises on failure. Every signal is emitted
-    from this thread, so the GUI receives them safely.
-    """
-
-    progress    = pyqtSignal(int, int, str)  # done, total, current file name
-    message     = pyqtSignal(str)            # a line for the log
-    completed   = pyqtSignal(int, int)       # succeeded, failed
+class BatchRunner(threading.Thread):
+    """Runs a list of jobs and reports progress."""
 
     def __init__(self, jobs: list[Job], fn: Callable[..., None],
                  max_workers: int = 1) -> None:
-        super().__init__()
+        super().__init__(daemon=True)
+        self.progress = Signal()   # (done, total, current file name)
+        self.message = Signal()    # (message: str)
+        self.completed = Signal()  # (ok: int, failed: int)
+
         self._jobs = jobs
         self._fn = fn
         self._max_workers = max(1, max_workers)
-        self._cancelled = False
+        self._cancel_requested = threading.Event()
+        self.cancelled_count = 0
+        self.finishing = threading.Event()
         self._active_procs: set[subprocess.Popen] = set()
         self._lock = threading.Lock()
 
     def register_process(self, proc: subprocess.Popen) -> None:
         with self._lock:
-            if self._cancelled:
-                with contextlib.suppress(Exception):
-                    proc.kill()
-            else:
-                self._active_procs.add(proc)
+            self._active_procs.add(proc)
+            cancelled = self.cancel_requested
+        if cancelled:
+            self._stop_process(proc)
 
     def unregister_process(self, proc: subprocess.Popen) -> None:
         with self._lock:
             self._active_procs.discard(proc)
 
     def cancel(self) -> None:
-        """Stop pending jobs and immediately terminate all running processes."""
-        self._cancelled = True
-        log.info("Пакетная обработка: запрошена немедленная отмена")
+        """Stop the queue; interrupt registered processes and await in-process work."""
+        self._cancel_requested.set()
         with self._lock:
-            for proc in list(self._active_procs):
-                try:
-                    log.info("Принудительное завершение процесса PID %s", proc.pid)
-                    proc.kill()
-                except Exception as e:
-                    log.debug("Ошибка при kill: %s", e)
+            processes = list(self._active_procs)
+        for proc in processes:
+            self._stop_process(proc)
+
+    @property
+    def cancel_requested(self) -> bool:
+        return self._cancel_requested.is_set()
+
+    @staticmethod
+    def _stop_process(proc: subprocess.Popen) -> None:
+        if proc.poll() is not None:
+            return
+        try:
+            if os.name == "nt":
+                # Pandoc may own a LaTeX child. Kill only this registered tree.
+                subprocess.run(
+                    [str(Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"),
+                     "/PID", str(proc.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=10,
+                )
+            if proc.poll() is None:
+                proc.kill()
+        except (OSError, subprocess.TimeoutExpired):
+            log.exception("Не удалось завершить дерево процесса %s", proc.pid)
+            with contextlib.suppress(OSError):
+                proc.kill()
 
     def _guarded(self, job: Job) -> None:
-        if self._cancelled:
-            raise RuntimeError(tr("cancelled by the user"))
+        if self.cancel_requested:
+            raise CancelledError()
+
+        processes: list[subprocess.Popen] = []
 
         def on_proc(proc: subprocess.Popen) -> None:
+            processes.append(proc)
             self.register_process(proc)
 
         try:
             self._fn(job, on_proc=on_proc)
-        except TypeError:
-            self._fn(job)
+        finally:
+            for proc in processes:
+                self._stop_process(proc)
+                proc.wait()
+                self.unregister_process(proc)
 
-        if self._cancelled:
-            raise RuntimeError(tr("cancelled by the user"))
+        if self.cancel_requested:
+            raise CancelledError()
 
     def run(self) -> None:
         total = len(self._jobs)
@@ -115,12 +159,14 @@ class BatchRunner(QThread):
                     if total > 1:
                         self.message.emit(f"✓ {job.name}")
                 except Exception as e:
-                    failed += 1
-                    if self._cancelled:
+                    if isinstance(e, CancelledError) or self.cancel_requested:
+                        self.cancelled_count += 1
                         self.message.emit(f"✗ {job.name}: {tr('cancelled by the user')}")
                     else:
+                        failed += 1
                         log.exception("Пакетная обработка: ошибка на %s", job.input_path)
                         self.message.emit(f"✗ {job.name}: {friendly_error(e)}")
                 self.progress.emit(done, total, job.name)
-        log.info("Пакетная обработка: успешно %d, с ошибкой %d", ok, failed)
+        log.info("Пакетная обработка: успешно %d, с ошибкой %d, отменено %d", ok, failed, self.cancelled_count)
+        self.finishing.set()
         self.completed.emit(ok, failed)

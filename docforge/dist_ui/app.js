@@ -1,0 +1,1309 @@
+/**
+ * DocForge Web Desktop Frontend (pywebview bridge)
+ */
+
+(function () {
+  'use strict';
+
+  // Application State
+  const state = {
+    activeTab: 'markitdown',
+    language: 'ru',
+    theme: 'dark',
+    translations: {},
+    formats: [],
+    highlightStyles: [],
+    presets: {},
+    builtinPresetNames: [],
+    components: {},
+    installation: {active: false, status: 'idle'},
+    installStarting: false,
+    installCancelling: false,
+    recent: { markitdown: [], pandoc: [], images: [] },
+    logFile: '',
+    conflictPending: null, // Holds arguments when conflict dialog is shown
+    runningTab: null,
+    starting: false,
+    cancelling: false,
+    initialized: false,
+    inputExtensions: {},
+
+    // Tab-specific states
+    tabs: {
+      markitdown: {
+        inputs: [],
+        output: '',
+        extractImages: true,
+      },
+      pandoc: {
+        inputs: [],
+        output: '',
+        format: 'md',
+        toc: false,
+        numberSections: false,
+        highlight: '',
+        engine: 'chromium',
+        margin: '2cm',
+        activePreset: '',
+      },
+      images: {
+        inputs: [],
+        output: '',
+      },
+    },
+  };
+
+  // ------------------------------------------------------------- I18n helper
+
+  function t(key, params = {}) {
+    let str = key;
+    if (state.language === 'ru' && state.translations[key]) {
+      str = state.translations[key];
+    }
+    for (const [k, v] of Object.entries(params)) {
+      str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), v);
+    }
+    return str;
+  }
+
+  function applyTranslations() {
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      if (el !== dom.statusText && el !== dom.btnOpenResultText) el.textContent = t(key);
+    });
+    document.querySelectorAll('[data-tooltip]').forEach((el) => {
+      const key = el.getAttribute('data-tooltip');
+      el.title = t(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      el.placeholder = t(key);
+    });
+    renderFormats();
+    renderHighlightStyles();
+    renderPresets();
+    updateRecentMenus();
+    updateSummaries();
+    updateComponentsBadge();
+    applyTheme(state.theme);
+
+    const isMidBatch = state.tabs.markitdown.inputs.length > 1;
+    dom.midOutputLabel.textContent = isMidBatch ? t('Output folder:') : t('Output file (.md):');
+
+    const isPanBatch = state.tabs.pandoc.inputs.length > 1;
+    dom.panOutputLabel.textContent = isPanBatch ? t('Output folder:') : t('Output file:');
+
+    const isImgBatch = state.tabs.images.inputs.length > 1;
+    dom.imgDestLabel.textContent = isImgBatch ? t('Folder for the per-file image folders:') : t('Image folder:');
+
+    if (dom.btnToggleLogArrow) {
+      dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden') ? '▾' : '▴';
+    }
+    renderBatchButtons();
+    if (!dom.btnOpenResult.classList.contains('hidden')) {
+      dom.btnOpenResultText.textContent = t(dom.btnOpenResult.dataset.isDir === 'true' ? 'Open folder' : 'Open file');
+    }
+  }
+
+  // ----------------------------------------------------------- DOM Selectors
+
+  const dom = {
+    // Nav
+    navTabs: document.getElementById('navTabs'),
+    panes: {
+      markitdown: document.getElementById('pane-markitdown'),
+      pandoc: document.getElementById('pane-pandoc'),
+      images: document.getElementById('pane-images'),
+    },
+    appVersion: document.getElementById('appVersion'),
+    langBtn: document.getElementById('langBtn'),
+    langMenu: document.getElementById('langMenu'),
+    btnTheme: document.getElementById('btnTheme'),
+    themeIconSun: document.getElementById('themeIconSun'),
+    themeIconMoon: document.getElementById('themeIconMoon'),
+    componentsIndicator: document.getElementById('componentsIndicator'),
+    btnComponents: document.getElementById('btnComponents'),
+    btnIntegration: document.getElementById('btnIntegration'),
+
+    // MarkItDown
+    midInputs: document.getElementById('midInputs'),
+    midBrowseFiles: document.getElementById('midBrowseFiles'),
+    midBrowseFolder: document.getElementById('midBrowseFolder'),
+    midRecentBtn: document.getElementById('midRecentBtn'),
+    midRecentMenu: document.getElementById('midRecentMenu'),
+    midOutput: document.getElementById('midOutput'),
+    midOutputLabel: document.getElementById('midOutputLabel'),
+    midBrowseOutput: document.getElementById('midBrowseOutput'),
+    midExtractImages: document.getElementById('midExtractImages'),
+    midConvertBtn: document.getElementById('midConvertBtn'),
+
+    // Pandoc
+    panInputs: document.getElementById('panInputs'),
+    panBrowseFiles: document.getElementById('panBrowseFiles'),
+    panBrowseFolder: document.getElementById('panBrowseFolder'),
+    panRecentBtn: document.getElementById('panRecentBtn'),
+    panRecentMenu: document.getElementById('panRecentMenu'),
+    panFormatSelect: document.getElementById('panFormatSelect'),
+    panOutput: document.getElementById('panOutput'),
+    panOutputLabel: document.getElementById('panOutputLabel'),
+    panBrowseOutput: document.getElementById('panBrowseOutput'),
+    panSettingsCard: document.getElementById('panSettingsCard'),
+    panSettingsToggle: document.getElementById('panSettingsToggle'),
+    panActivePresetName: document.getElementById('panActivePresetName'),
+    panPresetSelect: document.getElementById('panPresetSelect'),
+    panSavePresetBtn: document.getElementById('panSavePresetBtn'),
+    panDeletePresetBtn: document.getElementById('panDeletePresetBtn'),
+    panToc: document.getElementById('panToc'),
+    panNumberSections: document.getElementById('panNumberSections'),
+    panHighlightSelect: document.getElementById('panHighlightSelect'),
+    panPdfOptions: document.getElementById('panPdfOptions'),
+    panEngineSelect: document.getElementById('panEngineSelect'),
+    panMargin: document.getElementById('panMargin'),
+    panConvertBtn: document.getElementById('panConvertBtn'),
+
+    // Images
+    imgInputs: document.getElementById('imgInputs'),
+    imgBrowseFiles: document.getElementById('imgBrowseFiles'),
+    imgBrowseFolder: document.getElementById('imgBrowseFolder'),
+    imgRecentBtn: document.getElementById('imgRecentBtn'),
+    imgRecentMenu: document.getElementById('imgRecentMenu'),
+    imgDest: document.getElementById('imgDest'),
+    imgDestLabel: document.getElementById('imgDestLabel'),
+    imgBrowseDest: document.getElementById('imgBrowseDest'),
+    imgExtractBtn: document.getElementById('imgExtractBtn'),
+
+    // Status Card & Logs
+    progressWrap: document.getElementById('progressWrap'),
+    progressBar: document.getElementById('progressBar'),
+    progressCount: document.getElementById('progressCount'),
+    statusText: document.getElementById('statusText'),
+    statusCard: document.getElementById('statusCard'),
+    statusDot: document.querySelector('.status-dot'),
+    btnToggleLog: document.getElementById('btnToggleLog'),
+    btnToggleLogText: document.getElementById('btnToggleLogText'),
+    btnToggleLogArrow: document.getElementById('btnToggleLogArrow'),
+    btnOpenResult: document.getElementById('btnOpenResult'),
+    btnOpenResultText: document.getElementById('btnOpenResultText'),
+    logConsoleWrap: document.getElementById('logConsoleWrap'),
+    logConsole: document.getElementById('logConsole'),
+
+    // Footer
+    btnOpenLogFolder: document.getElementById('btnOpenLogFolder'),
+    logFileName: document.getElementById('logFileName'),
+
+    // Overlay
+    dropOverlay: document.getElementById('dropOverlay'),
+
+    // Modals
+    modalConflict: document.getElementById('modalConflict'),
+    conflictMessageText: document.getElementById('conflictMessageText'),
+    btnConflictCancel: document.getElementById('btnConflictCancel'),
+    btnConflictOverwrite: document.getElementById('btnConflictOverwrite'),
+    btnConflictRename: document.getElementById('btnConflictRename'),
+
+    modalComponents: document.getElementById('modalComponents'),
+    btnCloseComponents: document.getElementById('btnCloseComponents'),
+    btnDismissComponents: document.getElementById('btnDismissComponents'),
+    btnCancelInstall: document.getElementById('btnCancelInstall'),
+    badgeCore: document.getElementById('badgeCore'),
+    badgeFfmpeg: document.getElementById('badgeFfmpeg'),
+    badgeMiktex: document.getElementById('badgeMiktex'),
+    badgeChromium: document.getElementById('badgeChromium'),
+    setupProgressBox: document.getElementById('setupProgressBox'),
+    setupStatusText: document.getElementById('setupStatusText'),
+
+    modalIntegration: document.getElementById('modalIntegration'),
+    btnCloseIntegration: document.getElementById('btnCloseIntegration'),
+    btnDismissIntegration: document.getElementById('btnDismissIntegration'),
+    btnApplyIntegration: document.getElementById('btnApplyIntegration'),
+    chkContextMenu: document.getElementById('chkContextMenu'),
+    chkSendTo: document.getElementById('chkSendTo'),
+
+    modalSavePreset: document.getElementById('modalSavePreset'),
+    btnCloseSavePreset: document.getElementById('btnCloseSavePreset'),
+    btnDismissSavePreset: document.getElementById('btnDismissSavePreset'),
+    btnConfirmSavePreset: document.getElementById('btnConfirmSavePreset'),
+    presetNameInput: document.getElementById('presetNameInput'),
+  };
+
+  // ------------------------------------------------------------- Initial Setup
+
+  async function init() {
+    if (typeof window.pywebview?.api?.get_initial_state !== 'function') {
+      setTimeout(init, 50);
+      return;
+    }
+
+    try {
+      const data = await window.pywebview.api.get_initial_state();
+      dom.appVersion.textContent = 'v' + data.version;
+      state.language = data.language || 'ru';
+      state.translations = data.translations || {};
+      state.formats = data.formats || [];
+      state.inputExtensions = data.input_extensions || {};
+      state.highlightStyles = data.highlight_styles || [];
+      state.presets = data.presets || {};
+      state.builtinPresetNames = data.builtin_preset_names || [];
+      state.recent = data.recent || { markitdown: [], pandoc: [], images: [] };
+      state.components = data.components || {};
+      state.platform = data.platform || 'win32';
+      state.logFile = data.log_file || '';
+
+      if (state.platform !== 'win32' && dom.btnIntegration) {
+        dom.btnIntegration.classList.add('hidden');
+      }
+
+      // Populate UI with saved settings
+      if (data.settings) {
+        state.tabs.markitdown.extractImages = data.settings['markitdown/extract_images'] ?? true;
+        state.tabs.pandoc.format = data.settings['pandoc/format'] || 'md';
+        state.tabs.pandoc.toc = data.settings['pandoc/toc'] ?? false;
+        state.tabs.pandoc.numberSections = data.settings['pandoc/number_sections'] ?? false;
+        state.tabs.pandoc.highlight = data.settings['pandoc/highlight'] || '';
+        state.tabs.pandoc.engine = data.settings['pandoc/engine'] || 'chromium';
+        state.tabs.pandoc.margin = data.settings['pandoc/margin'] || '2cm';
+        state.tabs.pandoc.activePreset = data.settings['pandoc/last_preset'] || '';
+      }
+
+      dom.midExtractImages.checked = state.tabs.markitdown.extractImages;
+      dom.panToc.checked = state.tabs.pandoc.toc;
+      dom.panNumberSections.checked = state.tabs.pandoc.numberSections;
+      dom.panMargin.value = state.tabs.pandoc.margin;
+      dom.panEngineSelect.value = state.tabs.pandoc.engine === 'xelatex' ? 'latex' : state.tabs.pandoc.engine;
+
+      if (state.logFile) {
+        dom.logFileName.textContent = state.logFile.split(/[\\/]/).pop();
+      }
+
+      renderFormats();
+      renderHighlightStyles();
+      renderPresets();
+      updateComponentsBadge();
+      updateRecentMenus();
+      applyLanguage(state.language);
+      state.theme = (data.settings && data.settings['ui/theme']) || 'dark';
+      applyTheme(state.theme);
+      setStatus(t('Ready'));
+      if (data.batch?.tab) {
+        state.runningTab = data.batch.tab;
+        state.cancelling = data.batch.status === 'cancelling' || data.batch.status === 'closing';
+        renderBatchButtons();
+      }
+
+      state.initialized = true;
+      await receiveIncomingFiles();
+      refreshComponents();
+    } catch (e) {
+      console.error('Initialization error:', e);
+      setStatus(t('Could not initialize the application. Restart it and check the log.'), 'error');
+    }
+  }
+
+  // ----------------------------------------------------- Language & Formatters
+
+  function applyLanguage(lang) {
+    state.language = lang;
+    document.documentElement.lang = lang;
+    dom.langBtn.textContent = lang.toUpperCase();
+    applyTranslations();
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    if (theme === 'dark') {
+      dom.themeIconSun.classList.remove('hidden');
+      dom.themeIconMoon.classList.add('hidden');
+      dom.btnTheme.title = t('Switch to light theme');
+    } else {
+      dom.themeIconSun.classList.add('hidden');
+      dom.themeIconMoon.classList.remove('hidden');
+      dom.btnTheme.title = t('Switch to dark theme');
+    }
+  }
+
+  function summarizePaths(paths) {
+    if (!paths || paths.length === 0) return '';
+    if (paths.length === 1) return paths[0];
+    const names = paths.slice(0, 3).map((p) => p.split(/[\\/]/).pop()).join(', ');
+    const tail = paths.length > 3 ? ', ...' : '';
+    return t('{n} files: ', { n: paths.length }) + names + tail;
+  }
+
+  function updateSummaries() {
+    dom.midInputs.value = summarizePaths(state.tabs.markitdown.inputs);
+    dom.panInputs.value = summarizePaths(state.tabs.pandoc.inputs);
+    dom.imgInputs.value = summarizePaths(state.tabs.images.inputs);
+  }
+
+  function renderFormats() {
+    const currentVal = dom.panFormatSelect.value || state.tabs.pandoc.format;
+    dom.panFormatSelect.innerHTML = '';
+    state.formats.forEach((fmt) => {
+      const opt = document.createElement('option');
+      opt.value = fmt.ext;
+      const displayLabel = fmt.raw_label ? t(fmt.raw_label) : fmt.label;
+      opt.textContent = `${displayLabel}  (.${fmt.ext})`;
+      if (fmt.ext === currentVal) {
+        opt.selected = true;
+      }
+      dom.panFormatSelect.appendChild(opt);
+    });
+    togglePdfOptions(dom.panFormatSelect.value === 'pdf');
+  }
+
+  function renderHighlightStyles() {
+    const currentVal = dom.panHighlightSelect.options.length ? dom.panHighlightSelect.value : state.tabs.pandoc.highlight;
+    dom.panHighlightSelect.innerHTML = '';
+    state.highlightStyles.forEach((st) => {
+      const opt = document.createElement('option');
+      opt.value = st.value;
+      opt.textContent = st.value === '' ? t('Default') : (st.value === '--no-highlight' ? t('No highlighting') : st.label);
+      if (st.value === currentVal) {
+        opt.selected = true;
+      }
+      dom.panHighlightSelect.appendChild(opt);
+    });
+  }
+
+  function renderPresets() {
+    const currentVal = dom.panPresetSelect.options.length ? dom.panPresetSelect.value : state.tabs.pandoc.activePreset;
+    dom.panPresetSelect.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = t('— Select preset —');
+    dom.panPresetSelect.appendChild(placeholder);
+
+    for (const [name, p] of Object.entries(state.presets)) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      const isBuiltin = state.builtinPresetNames.includes(name);
+      opt.textContent = isBuiltin ? t(name) : name;
+      if (name === currentVal) {
+        opt.selected = true;
+      }
+      dom.panPresetSelect.appendChild(opt);
+    }
+    updatePresetButtons();
+  }
+
+  function updatePresetButtons() {
+    const name = dom.panPresetSelect.value;
+    const isBuiltin = state.builtinPresetNames.includes(name);
+    dom.panDeletePresetBtn.disabled = !name || isBuiltin;
+    dom.panActivePresetName.textContent = name ? `[${isBuiltin ? t(name) : name}]` : '';
+  }
+
+  function togglePdfOptions(show) {
+    if (show) {
+      dom.panPdfOptions.classList.remove('hidden');
+    } else {
+      dom.panPdfOptions.classList.add('hidden');
+    }
+    updatePandocOptions();
+  }
+
+  function updatePandocOptions() {
+    const format = dom.panFormatSelect.value;
+    const supported = state.formats.find(f => f.ext === format)?.options || {};
+    const inputs = state.tabs.pandoc.inputs;
+    const htmlPdf = format === 'pdf' && dom.panEngineSelect.value === 'chromium'
+      && inputs.some(p => /\.html?$/i.test(p));
+    const onlyHtml = htmlPdf && inputs.every(p => /\.html?$/i.test(p));
+    dom.panToc.disabled = !supported.toc || onlyHtml;
+    dom.panNumberSections.disabled = !supported.number_sections || onlyHtml;
+    dom.panHighlightSelect.disabled = !supported.highlight || onlyHtml;
+    let note = '';
+    if (htmlPdf) note = t('HTML is printed with its original layout; TOC, section numbering and code highlighting are not applied.');
+    else if (['docx', 'odt', 'rst'].includes(format)) note = t('The table of contents is generated or refreshed by the document editor.');
+    else if (!supported.number_sections || !supported.highlight) note = t('Some document options are not supported by this output format and are ignored.');
+    document.getElementById('panOptionsNote').textContent = note;
+  }
+
+  function updateComponentsBadge() {
+    const c = state.components;
+    for (const button of document.querySelectorAll('.component-install')) {
+      const option = c.install_options?.[button.dataset.component];
+      button.disabled = !!c.checking || state.installStarting || state.installation.active || !option?.available;
+      button.title = t(option?.reason || '');
+    }
+    const ready = !!c.core && !c.checking;
+    dom.componentsIndicator.className = 'status-indicator' + (ready ? ' ready' : '');
+    if (c.checking) {
+      for (const badge of [dom.badgeCore, dom.badgeFfmpeg, dom.badgeMiktex, dom.badgeChromium]) {
+        badge.className = 'badge';
+        badge.textContent = t('Checking...');
+      }
+      return;
+    }
+
+    const details = c.details || {};
+    const core = ['markitdown', 'pandoc', 'pymupdf'].map(name => details[name]).filter(Boolean);
+    setComponentBadge(dom.badgeCore, c.core, core.some(item => item.status === 'broken'));
+    setComponentBadge(dom.badgeFfmpeg, c.ffmpeg, details.ffmpeg?.status === 'broken');
+    setComponentBadge(dom.badgeMiktex, c.miktex, details.miktex?.status === 'broken');
+    setComponentBadge(dom.badgeChromium, c.chromium, details.chromium?.status === 'broken');
+    renderComponentDetails('componentCoreDetails', core);
+    renderComponentDetails('componentFfmpegDetails', [details.ffmpeg]);
+    renderComponentDetails('componentMiktexDetails', [details.miktex]);
+    renderComponentDetails('componentChromiumDetails', [details.chromium]);
+
+  }
+
+  function renderComponentDetails(id, items) {
+    const container = document.getElementById(id);
+    container.replaceChildren();
+    const owners = {bundled: 'Included with DocForge', managed: 'Installed by DocForge',
+      system: 'Existing shared installation', unknown: 'Ownership not confirmed'};
+    const statuses = {ready: 'Ready', missing: 'Not found', broken: 'Needs attention', checking: 'Checking...'};
+    for (const item of items.filter(Boolean)) {
+      const entry = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = `${item.id}: ${t(statuses[item.status])} · ${t(owners[item.ownership])}`;
+      entry.append(summary);
+      const option = state.components.install_options?.[item.id];
+      for (const value of [item.version, item.path, item.source, option?.source, option?.destination, option?.reason]) {
+        if (!value) continue;
+        const line = document.createElement('div');
+        line.textContent = t(value);
+        entry.append(line);
+      }
+      container.append(entry);
+      if (item.detail) {
+        const error = document.createElement('div');
+        error.className = 'component-error';
+        error.textContent = t(item.detail);
+        container.append(error);
+      }
+    }
+  }
+
+  function setComponentBadge(el, ok, broken = false) {
+    if (ok) {
+      el.className = 'badge success';
+      el.textContent = t('Ready');
+    } else {
+      el.className = 'badge warning';
+      el.textContent = t(broken ? 'Needs attention' : 'Not found');
+    }
+  }
+
+  function updateRecentMenus() {
+    renderRecentMenu(dom.midRecentMenu, state.recent.markitdown, (paths) => setInputs('markitdown', paths));
+    renderRecentMenu(dom.panRecentMenu, state.recent.pandoc, (paths) => setInputs('pandoc', paths));
+    renderRecentMenu(dom.imgRecentMenu, state.recent.images, (paths) => setInputs('images', paths));
+  }
+
+  function renderRecentMenu(container, recentList, onSelect) {
+    container.innerHTML = '';
+    if (!recentList || recentList.length === 0) {
+      const item = document.createElement('div');
+      item.className = 'dropdown-item';
+      item.textContent = t('No recent files');
+      container.appendChild(item);
+      return;
+    }
+    recentList.forEach((paths) => {
+      const btn = document.createElement('button');
+      btn.className = 'dropdown-item';
+      btn.textContent = summarizePaths(paths);
+      btn.title = paths.join('\n');
+      btn.onclick = () => {
+        container.classList.remove('show');
+        onSelect(paths);
+      };
+      container.appendChild(btn);
+    });
+  }
+
+  // ------------------------------------------------------------- Input Actions
+
+  const outputRevisions = { markitdown: 0, pandoc: 0, images: 0 };
+
+  async function setInputs(tab, paths) {
+    if (!paths || paths.length === 0) return;
+    const revision = ++outputRevisions[tab];
+    state.tabs[tab].inputs = paths;
+    if (tab === 'pandoc') updatePandocOptions();
+    updateSummaries();
+    window.pywebview.api.remember_inputs(tab, paths).then(recent => {
+      state.recent[tab] = recent;
+      updateRecentMenus();
+    }).catch(e => setStatus(String(e), 'error'));
+
+    // Auto-update output path
+    const ext = tab === 'pandoc' ? state.tabs.pandoc.format : (tab === 'images' ? '' : 'md');
+    try {
+      const res = await window.pywebview.api.compute_output_path(paths, tab, ext);
+      if (outputRevisions[tab] !== revision) return;
+      if (res && res.path) {
+        state.tabs[tab].output = res.path;
+        if (tab === 'markitdown') {
+          dom.midOutput.value = res.path;
+          dom.midOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file (.md):');
+        } else if (tab === 'pandoc') {
+          dom.panOutput.value = res.path;
+          dom.panOutputLabel.textContent = res.is_dir ? t('Output folder:') : t('Output file:');
+        } else if (tab === 'images') {
+          dom.imgDest.value = res.path;
+          dom.imgDestLabel.textContent = res.is_dir && paths.length > 1
+            ? t('Folder for the per-file image folders:')
+            : t('Image folder:');
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  function handleIncomingFiles(paths, tabHint) {
+    if (!paths || paths.length === 0) return;
+    let targetTab = tabHint;
+    const ext = paths[0].split('.').pop().toLowerCase();
+    if (state.activeTab === 'images' && state.inputExtensions.images?.includes(ext)) targetTab = 'images';
+    switchTab(targetTab);
+    return setInputs(targetTab, paths);
+  }
+
+  // Serialize notifications so rapid second launches cannot overtake one another.
+  let incomingUpdates = Promise.resolve();
+  function receiveIncomingFiles() {
+    if (!state.initialized) return incomingUpdates;
+    incomingUpdates = incomingUpdates.then(async () => {
+      const data = await window.pywebview.api.take_incoming_files();
+      if (data.paths.length) await handleIncomingFiles(data.paths, data.tab);
+    }).catch(e => setStatus(String(e), 'error'));
+    return incomingUpdates;
+  }
+
+  function switchTab(tabId) {
+    state.activeTab = tabId;
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
+    });
+    for (const [key, pane] of Object.entries(dom.panes)) {
+      pane.classList.toggle('active', key === tabId);
+    }
+  }
+
+  // ------------------------------------------------------- Conversion Commands
+
+  async function startConversion(conflictMode = 'ask') {
+    const tab = state.activeTab;
+    const tState = state.tabs[tab];
+
+    if (state.starting || state.cancelling) return;
+    if (state.runningTab) {
+      if (state.runningTab === tab) {
+        state.cancelling = true;
+        renderBatchButtons();
+        setStatus(t('ℹ Cancelling — waiting for the files in progress...'));
+        try {
+          await window.pywebview.api.cancel_batch();
+        } catch (e) {
+          state.cancelling = false;
+          renderBatchButtons();
+          setStatus(String(e), 'error');
+        }
+      } else {
+        setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
+      }
+      return;
+    }
+
+    if (!tState.inputs || tState.inputs.length === 0) {
+      setStatus(t('Select an input file.'), 'warning');
+      return;
+    }
+
+    let target = '';
+    if (tab === 'markitdown') target = dom.midOutput.value.trim();
+    else if (tab === 'pandoc') target = dom.panOutput.value.trim();
+    else if (tab === 'images') target = dom.imgDest.value.trim();
+
+    if (!target) {
+      setStatus(t('Specify where to save the result.'), 'warning');
+      return;
+    }
+
+    state.starting = true;
+    setButtonRunning(tab, true);
+    resetStatus();
+
+    let res = null;
+    try {
+      if (tab === 'markitdown') {
+        res = await window.pywebview.api.start_markitdown(
+          tState.inputs,
+          target,
+          dom.midExtractImages.checked,
+          conflictMode
+        );
+      } else if (tab === 'pandoc') {
+        const options = {
+          toc: !dom.panToc.disabled && dom.panToc.checked,
+          number_sections: !dom.panNumberSections.disabled && dom.panNumberSections.checked,
+          highlight: dom.panHighlightSelect.disabled ? '' : dom.panHighlightSelect.value,
+          engine: dom.panEngineSelect.value,
+          margin: dom.panMargin.value.trim() || '2cm',
+        };
+        res = await window.pywebview.api.start_pandoc(
+          tState.inputs,
+          state.tabs.pandoc.format,
+          target,
+          options,
+          conflictMode
+        );
+      } else if (tab === 'images') {
+        res = await window.pywebview.api.start_images(
+          tState.inputs,
+          target,
+          conflictMode
+        );
+      }
+
+      for (const skipped of res?.skipped || []) {
+        appendLog(skipped.message);
+      }
+      if (res && res.status === 'busy') {
+        state.runningTab = res.batch.tab;
+        state.cancelling = res.batch.status === 'cancelling';
+        renderBatchButtons();
+        setStatus(t('A conversion is already running. Return to its tab to cancel it.'), 'warning');
+      } else if (res && res.status === 'conflict') {
+        setButtonRunning(tab, false);
+        showConflictModal(res);
+      } else if (res && res.status === 'error') {
+        setButtonRunning(tab, false);
+        setStatus(res.message, 'error');
+        appendLog(`✗ ${res.message}`);
+      }
+    } catch (e) {
+      setButtonRunning(tab, false);
+      setStatus(String(e), 'error');
+      appendLog(`✗ ${e}`);
+    } finally {
+      state.starting = false;
+      renderBatchButtons();
+    }
+  }
+
+  function setButtonRunning(tab, running) {
+    state.runningTab = running ? tab : null;
+    if (!running) state.cancelling = false;
+    renderBatchButtons();
+    if (running) {
+      dom.progressWrap.classList.add('active');
+      dom.progressBar.style.width = '0%';
+      dom.progressCount.textContent = '0%';
+      dom.statusDot.className = 'status-dot active';
+      dom.btnOpenResult.classList.add('hidden');
+    } else {
+      dom.progressWrap.classList.remove('active');
+    }
+  }
+
+  function renderBatchButtons() {
+    for (const [tab, btn] of Object.entries({markitdown: dom.midConvertBtn, pandoc: dom.panConvertBtn, images: dom.imgExtractBtn})) {
+      const active = state.runningTab === tab;
+      btn.classList.toggle('cancel', active);
+      btn.disabled = state.starting || state.cancelling;
+      btn.textContent = active
+        ? t(state.cancelling ? 'Cancelling — waiting for current files...' : 'Cancel')
+        : t(tab === 'images' ? 'Extract images' : 'Convert');
+    }
+  }
+
+  function setStatus(text, type = 'normal') {
+    dom.statusText.textContent = text;
+    dom.statusText.title = text;
+    dom.statusDot.className = 'status-dot ' + (type === 'error' ? 'error' : (type === 'success' ? 'success' : ''));
+  }
+
+  function resetStatus() {
+    dom.logConsole.textContent = '';
+    dom.progressBar.style.width = '0%';
+    dom.btnOpenResult.classList.add('hidden');
+  }
+
+  function appendLog(line) {
+    const lines = dom.logConsole.textContent ? dom.logConsole.textContent.split('\n') : [];
+    lines.push(line);
+    if (lines.length > 500) {
+      lines.splice(0, lines.length - 500);
+    }
+    dom.logConsole.textContent = lines.join('\n');
+    dom.logConsole.scrollTop = dom.logConsole.scrollHeight;
+  }
+
+  // ------------------------------------------------------------- Modal Handlers
+
+  function showConflictModal(conflictData) {
+    state.conflictPending = conflictData;
+    dom.conflictMessageText.textContent = t(
+      'Conflicting results: {n} of {total}.\nSave alongside or overwrite existing results? Jobs with the same target will receive distinct names. Source files are always protected.',
+      { n: conflictData.existing_count, total: conflictData.total_count }
+    );
+    dom.modalConflict.showModal();
+  }
+
+  dom.btnConflictCancel.onclick = () => {
+    dom.modalConflict.close();
+    setStatus(t('ℹ Conversion cancelled.'), 'normal');
+  };
+
+  dom.btnConflictOverwrite.onclick = () => {
+    dom.modalConflict.close();
+    startConversion('overwrite');
+  };
+
+  dom.btnConflictRename.onclick = () => {
+    dom.modalConflict.close();
+    startConversion('rename');
+  };
+
+  // ----------------------------------------------------------- Event Listeners
+
+  // Tab switching
+  dom.navTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.nav-tab');
+    if (btn) {
+      switchTab(btn.getAttribute('data-tab'));
+    }
+  });
+
+  // Theme Toggle
+  dom.btnTheme.onclick = async () => {
+    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+    try {
+      await window.pywebview.api.save_setting('ui/theme', nextTheme);
+      applyTheme(nextTheme);
+    } catch (e) { setStatus(String(e), 'error'); }
+  };
+
+  // Language Menu
+  dom.langBtn.onclick = (e) => {
+    e.stopPropagation();
+    dom.langMenu.classList.toggle('show');
+  };
+
+  document.addEventListener('click', () => {
+    dom.langMenu.classList.remove('show');
+    dom.midRecentMenu.classList.remove('show');
+    dom.panRecentMenu.classList.remove('show');
+    dom.imgRecentMenu.classList.remove('show');
+  });
+
+  dom.langMenu.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.dropdown-item');
+    if (btn) {
+      const lang = btn.getAttribute('data-lang');
+      try {
+        const res = await window.pywebview.api.set_language(lang);
+        if (res.status === 'ok') applyLanguage(lang);
+      } catch (e) { setStatus(String(e), 'error'); }
+    }
+  });
+
+  // MarkItDown Controls
+  dom.midInputs.onclick = () => dom.midBrowseFiles.click();
+
+  dom.midBrowseFiles.onclick = async () => {
+    const paths = await window.pywebview.api.browse_files('markitdown');
+    setInputs('markitdown', paths);
+  };
+
+  dom.midBrowseFolder.onclick = async () => {
+    const res = await window.pywebview.api.browse_folder('markitdown');
+    if (res && res.files && res.files.length > 0) {
+      setInputs('markitdown', res.files);
+    } else if (res && res.folder) {
+      setStatus(t('No supported files found in this folder.'), 'warning');
+    }
+  };
+
+  dom.midBrowseOutput.onclick = async () => {
+    const isBatch = state.tabs.markitdown.inputs.length > 1;
+    const res = await window.pywebview.api.browse_output(dom.midOutput.value, isBatch, 'md');
+    if (res) { outputRevisions.markitdown++; dom.midOutput.value = res; }
+  };
+
+  dom.midRecentBtn.onclick = (e) => {
+    e.stopPropagation();
+    dom.midRecentMenu.classList.toggle('show');
+  };
+
+  dom.midConvertBtn.onclick = () => startConversion('ask');
+
+  // Pandoc Controls
+  dom.panInputs.onclick = () => dom.panBrowseFiles.click();
+
+  dom.panBrowseFiles.onclick = async () => {
+    const paths = await window.pywebview.api.browse_files('pandoc');
+    setInputs('pandoc', paths);
+  };
+
+  dom.panBrowseFolder.onclick = async () => {
+    const res = await window.pywebview.api.browse_folder('pandoc');
+    if (res && res.files && res.files.length > 0) {
+      setInputs('pandoc', res.files);
+    } else if (res && res.folder) {
+      setStatus(t('No supported files found in this folder.'), 'warning');
+    }
+  };
+
+  dom.panBrowseOutput.onclick = async () => {
+    const isBatch = state.tabs.pandoc.inputs.length > 1;
+    const res = await window.pywebview.api.browse_output(dom.panOutput.value, isBatch, state.tabs.pandoc.format);
+    if (res) { outputRevisions.pandoc++; dom.panOutput.value = res; }
+  };
+
+  dom.panRecentBtn.onclick = (e) => {
+    e.stopPropagation();
+    dom.panRecentMenu.classList.toggle('show');
+  };
+
+  dom.panFormatSelect.onchange = (e) => {
+    const ext = e.target.value;
+    const changed = state.tabs.pandoc.format !== ext;
+    state.tabs.pandoc.format = ext;
+    togglePdfOptions(ext === 'pdf');
+    if (changed && state.tabs.pandoc.inputs.length > 0) {
+      setInputs('pandoc', state.tabs.pandoc.inputs);
+    }
+    savePandocSettings();
+  };
+
+  dom.panSettingsToggle.onclick = () => {
+    dom.panSettingsCard.classList.toggle('open');
+  };
+  dom.panEngineSelect.onchange = () => { updatePandocOptions(); savePandocSettings(); };
+  dom.midExtractImages.onchange = () => window.pywebview.api.save_setting('markitdown/extract_images', dom.midExtractImages.checked)
+    .catch(e => setStatus(String(e), 'error'));
+  [dom.panToc, dom.panNumberSections, dom.panHighlightSelect, dom.panMargin].forEach(el => {
+    el.onchange = savePandocSettings;
+  });
+
+  let settingsUpdates = Promise.resolve();
+  function savePandocSettings() {
+    const snapshot = {
+      format: state.tabs.pandoc.format,
+      toc: dom.panToc.checked,
+      number_sections: dom.panNumberSections.checked,
+      highlight: dom.panHighlightSelect.value,
+      engine: dom.panEngineSelect.value,
+      margin: dom.panMargin.value.trim() || '2cm',
+      last_preset: dom.panPresetSelect.value,
+    };
+    settingsUpdates = settingsUpdates.then(() => window.pywebview.api.save_pandoc_settings(snapshot))
+      .catch(e => setStatus(String(e), 'error'));
+    return settingsUpdates;
+  }
+
+  dom.panPresetSelect.onchange = (e) => {
+    const name = e.target.value;
+    state.tabs.pandoc.activePreset = name;
+    updatePresetButtons();
+    if (name && state.presets[name]) {
+      const p = state.presets[name];
+      if (p.format) {
+        state.tabs.pandoc.format = p.format;
+        dom.panFormatSelect.value = p.format;
+        togglePdfOptions(p.format === 'pdf');
+      }
+      dom.panToc.checked = p.toc ?? false;
+      dom.panNumberSections.checked = p.number_sections ?? false;
+      dom.panHighlightSelect.value = p.highlight || '';
+      if (p.engine) dom.panEngineSelect.value = p.engine === 'xelatex' ? 'latex' : p.engine;
+      if (p.margin) dom.panMargin.value = p.margin;
+      updatePandocOptions();
+      if (state.tabs.pandoc.inputs.length > 0) {
+        setInputs('pandoc', state.tabs.pandoc.inputs);
+      }
+    }
+    savePandocSettings();
+  };
+
+  dom.panSavePresetBtn.onclick = () => {
+    dom.presetNameInput.value = '';
+    dom.modalSavePreset.showModal();
+  };
+
+  dom.btnCloseSavePreset.onclick = () => dom.modalSavePreset.close();
+  dom.btnDismissSavePreset.onclick = () => dom.modalSavePreset.close();
+
+  dom.btnConfirmSavePreset.onclick = async () => {
+    const name = dom.presetNameInput.value.trim();
+    if (!name) return;
+    const data = {
+      format: state.tabs.pandoc.format,
+      toc: dom.panToc.checked,
+      number_sections: dom.panNumberSections.checked,
+      highlight: dom.panHighlightSelect.value,
+      engine: dom.panEngineSelect.value,
+      margin: dom.panMargin.value.trim() || '2cm',
+    };
+    const res = await window.pywebview.api.save_preset(name, data);
+    if (res.status === 'ok') {
+      const savedName = res.name;
+      state.presets[savedName] = data;
+      state.tabs.pandoc.activePreset = savedName;
+      renderPresets();
+      dom.panPresetSelect.value = savedName;
+      updatePresetButtons();
+      await savePandocSettings();
+      dom.modalSavePreset.close();
+    } else {
+      alert(res.message);
+    }
+  };
+
+  dom.panDeletePresetBtn.onclick = async () => {
+    const name = dom.panPresetSelect.value;
+    if (!name) return;
+    if (confirm(t('Delete preset «{name}»?').replace('{name}', name))) {
+      const res = await window.pywebview.api.delete_preset(name);
+      if (res.status === 'ok') {
+        delete state.presets[name];
+        state.tabs.pandoc.activePreset = '';
+        dom.panPresetSelect.value = '';
+        renderPresets();
+      } else setStatus(res.message, 'error');
+    }
+  };
+
+  dom.panConvertBtn.onclick = () => startConversion('ask');
+
+  // Images Controls
+  dom.imgInputs.onclick = () => dom.imgBrowseFiles.click();
+
+  dom.imgBrowseFiles.onclick = async () => {
+    const paths = await window.pywebview.api.browse_files('images');
+    setInputs('images', paths);
+  };
+
+  dom.imgBrowseFolder.onclick = async () => {
+    const res = await window.pywebview.api.browse_folder('images');
+    if (res && res.files && res.files.length > 0) {
+      setInputs('images', res.files);
+    } else if (res && res.folder) {
+      setStatus(t('No supported files found in this folder.'), 'warning');
+    }
+  };
+
+  dom.imgBrowseDest.onclick = async () => {
+    const res = await window.pywebview.api.browse_output(dom.imgDest.value, true);
+    if (res) { outputRevisions.images++; dom.imgDest.value = res; }
+  };
+
+  dom.imgRecentBtn.onclick = (e) => {
+    e.stopPropagation();
+    dom.imgRecentMenu.classList.toggle('show');
+  };
+
+  dom.imgExtractBtn.onclick = () => startConversion('ask');
+
+  for (const [tab, field] of Object.entries({markitdown: dom.midOutput, pandoc: dom.panOutput, images: dom.imgDest})) {
+    field.addEventListener('input', () => outputRevisions[tab]++);
+  }
+
+  // Details Log toggle
+  dom.btnToggleLog.onclick = () => {
+    dom.logConsoleWrap.classList.toggle('hidden');
+    if (dom.btnToggleLogArrow) {
+      dom.btnToggleLogArrow.textContent = dom.logConsoleWrap.classList.contains('hidden')
+        ? '▾'
+        : '▴';
+    }
+  };
+
+  // Log folder link
+  dom.btnOpenLogFolder.onclick = () => {
+    window.pywebview.api.open_log_folder();
+  };
+
+  // Result open button
+  dom.btnOpenResult.onclick = async () => {
+    const target = dom.btnOpenResult.getAttribute('data-result');
+    if (target) {
+      const res = await window.pywebview.api.open_path(target);
+      if (res?.status === 'error') setStatus(res.message, 'error');
+    }
+  };
+
+  // Components Modal
+  dom.btnComponents.onclick = async () => {
+    dom.modalComponents.showModal();
+    renderInstallation();
+    await refreshComponents();
+  };
+
+  let componentsCheck = null;
+  function refreshComponents() {
+    if (componentsCheck) return componentsCheck;
+    componentsCheck = (async () => {
+    const status = document.getElementById('componentsCheckStatus');
+    const button = document.getElementById('btnCheckComponents');
+    button.disabled = true;
+    status.textContent = t('Checking local operations...');
+    state.components = {...state.components, checking: true};
+    updateComponentsBadge();
+    try {
+      state.components = await window.pywebview.api.check_components();
+      state.installation = state.components.installation || {active: false, status: 'idle'};
+      updateComponentsBadge();
+      renderInstallation();
+      if (state.installation.active) pollInstallation();
+      status.textContent = t(state.installation.active ? 'Installation is running. You can close this dialog.' : 'Check complete. Expand a component for its version and location.');
+    } catch (error) {
+      status.textContent = String(error);
+    } finally {
+      button.disabled = !!state.installation.active;
+      componentsCheck = null;
+    }
+    })();
+    return componentsCheck;
+  }
+  document.getElementById('btnCheckComponents').onclick = refreshComponents;
+
+  dom.btnCloseComponents.onclick = () => dom.modalComponents.close();
+  dom.btnDismissComponents.onclick = () => dom.modalComponents.close();
+
+  function renderInstallation() {
+    const install = state.installation;
+    const selectedButton = document.querySelector(`.component-install[data-component="${install.component}"]`);
+    if (selectedButton) selectedButton.after(dom.setupProgressBox);
+    dom.setupProgressBox.classList.toggle('hidden', install.status === 'idle');
+    document.getElementById('setupProgressBar').classList.toggle('hidden', !install.active);
+    dom.setupStatusText.textContent = `${install.component || ''}: ${state.installCancelling ? t('Cancelling installation...') : (install.message || '')}`;
+    document.getElementById('setupErrorText').textContent = install.error || '';
+    dom.btnCancelInstall.classList.toggle('hidden', !install.active);
+    dom.btnCancelInstall.disabled = state.installCancelling;
+    document.getElementById('btnCheckComponents').disabled = !!install.active || !!state.components.checking;
+    updateComponentsBadge();
+    const phase = `${install.component}:${install.status}`;
+    if (dom.modalComponents.open && phase !== dom.setupProgressBox.dataset.phase && install.status !== 'idle') {
+      dom.setupProgressBox.scrollIntoView({block: 'nearest'});
+    }
+    dom.setupProgressBox.dataset.phase = phase;
+  }
+
+  let installationPoll = null;
+  function pollInstallation() {
+    if (installationPoll) return;
+    installationPoll = setTimeout(async () => {
+      installationPoll = null;
+      try {
+        state.installation = await window.pywebview.api.get_installation_state();
+        renderInstallation();
+        if (state.installation.active) pollInstallation();
+        else {
+          state.installCancelling = false;
+          await refreshComponents();
+        }
+      } catch (error) {
+        dom.setupStatusText.textContent = String(error);
+        pollInstallation();
+      }
+    }, 500);
+  }
+
+  for (const button of document.querySelectorAll('.component-install')) {
+    button.onclick = async () => {
+      state.installStarting = true;
+      updateComponentsBadge();
+      try {
+        const result = await window.pywebview.api.install_component(button.dataset.component);
+        if (result.status !== 'started') {
+          state.installation = {status: 'error', active: false, component: button.dataset.component, error: result.message};
+        } else {
+          state.installation = await window.pywebview.api.get_installation_state();
+          pollInstallation();
+        }
+      } catch (error) {
+        state.installation = {status: 'error', active: false, error: String(error)};
+      } finally {
+        state.installStarting = false;
+        renderInstallation();
+      }
+    };
+  }
+  dom.btnCancelInstall.onclick = async () => {
+    state.installCancelling = true;
+    renderInstallation();
+    try { await window.pywebview.api.cancel_component_install(); }
+    catch (error) { dom.setupStatusText.textContent = String(error); }
+    pollInstallation();
+  };
+
+  // Integration Modal
+  dom.btnIntegration.onclick = async () => {
+    const integration = await window.pywebview.api.get_windows_integration();
+    dom.chkContextMenu.checked = !!integration.context_menu;
+    dom.chkSendTo.checked = !!integration.sendto;
+    document.getElementById('cleanupData').checked = false;
+    document.getElementById('cleanupMiKTeX').checked = false;
+    document.getElementById('cleanupMiKTeX').closest('label').style.display =
+      integration.can_remove_miktex ? '' : 'none';
+    dom.modalIntegration.showModal();
+  };
+
+  document.getElementById('btnPrepareRemoval').onclick = async () => {
+    if (!confirm(t('Start cleanup with the selected options?') + '\n' +
+                 t('Cleanup report') + ' — %TEMP%\\DocForge-cleanup-*.json')) return;
+    const res = await window.pywebview.api.prepare_removal(
+      document.getElementById('cleanupData').checked,
+      document.getElementById('cleanupMiKTeX').checked);
+    if (res.status === 'preparing') {
+      await window.pywebview.api.on_closing();
+      return;
+    }
+    if (res.status === 'ok') {
+      dom.chkContextMenu.checked = res.context_menu;
+      dom.chkSendTo.checked = res.sendto;
+    } else { alert(res.message); }
+  };
+
+  dom.btnCloseIntegration.onclick = () => dom.modalIntegration.close();
+  dom.btnDismissIntegration.onclick = () => dom.modalIntegration.close();
+
+  dom.btnApplyIntegration.onclick = async () => {
+    const res = await window.pywebview.api.set_windows_integration(
+      dom.chkContextMenu.checked,
+      dom.chkSendTo.checked
+    );
+    if (res && res.status === 'ok') {
+      dom.modalIntegration.close();
+    } else if (res && res.message) {
+      alert(res.message);
+    }
+  };
+
+  // Preset dialog enter key
+  dom.presetNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      dom.btnConfirmSavePreset.click();
+    }
+  });
+
+  // Close modals on backdrop click
+  [dom.modalConflict, dom.modalComponents, dom.modalIntegration, dom.modalSavePreset].forEach((modal) => {
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.close();
+      });
+    }
+  });
+
+  // Hotkeys: Ctrl+O and Ctrl+Enter (layout-independent, capture phase)
+  document.addEventListener('keydown', (e) => {
+    const isCtrlOrMeta = e.ctrlKey || e.metaKey;
+    const isKeyO = e.code === 'KeyO' || (e.key && (e.key.toLowerCase() === 'o' || e.key.toLowerCase() === 'щ'));
+    const isEnter = e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter' || e.key === 'Return';
+
+    if (e.key === 'Escape') {
+      dom.langMenu.classList.remove('show');
+      dom.midRecentMenu.classList.remove('show');
+      dom.panRecentMenu.classList.remove('show');
+      dom.imgRecentMenu.classList.remove('show');
+    }
+
+    if (isCtrlOrMeta && isKeyO) {
+      if (document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (state.activeTab === 'markitdown') dom.midBrowseFiles.click();
+      else if (state.activeTab === 'pandoc') dom.panBrowseFiles.click();
+      else if (state.activeTab === 'images') dom.imgBrowseFiles.click();
+    } else if (isCtrlOrMeta && isEnter) {
+      const hasOpenModal = document.querySelector('dialog[open]');
+      if (!hasOpenModal) {
+        e.preventDefault();
+        e.stopPropagation();
+        startConversion('ask');
+      }
+    }
+  }, true);
+
+  // Drag and Drop Visual Feedback & File Handling
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dom.dropOverlay.classList.remove('hidden');
+  });
+
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+  });
+
+  dom.dropOverlay.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dom.dropOverlay.classList.add('hidden');
+  });
+
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dom.dropOverlay.classList.add('hidden');
+    // Paths arrive through the native DOMEventHandler registered by Python.
+  });
+
+  // -------------------------------------------------- Pywebview Callbacks API
+
+  window.docforge = {
+    onProgress: ({ done, total, name }) => {
+      const pct = Math.round((done / total) * 100);
+      dom.progressBar.style.width = `${pct}%`;
+      dom.progressCount.textContent = `${done} / ${total}`;
+      setStatus(`${done} / ${total}: ${name}`);
+    },
+
+    onMessage: (msg) => {
+      appendLog(msg);
+      setStatus(msg);
+    },
+
+    onCancelling: ({ tab }) => {
+      if (state.runningTab !== tab) return;
+      state.cancelling = true;
+      renderBatchButtons();
+    },
+
+    onCompleted: ({ ok, failed, result_path, tab, extra, cancelled, cancelled_count }) => {
+      setButtonRunning(tab, false);
+      const isSuccess = ok > 0 && failed === 0;
+      dom.statusDot.className = 'status-dot ' + (isSuccess ? 'success' : 'error');
+
+      if (cancelled) {
+        setStatus(t('Cancelled: {n}. Completed: {ok}; failed: {failed}. Partial results may remain.', { n: cancelled_count, ok, failed }), 'warning');
+        dom.btnOpenResult.classList.add('hidden');
+      } else if (isSuccess) {
+        const message = t('✓ Done: {ok} files → {path}', { ok, path: result_path });
+        setStatus(message, 'success');
+        appendLog(message);
+        dom.btnOpenResult.classList.remove('hidden');
+        dom.btnOpenResult.setAttribute('data-result', result_path);
+        const isDir = tab === 'images' || ok > 1;
+        dom.btnOpenResult.dataset.isDir = String(isDir);
+        dom.btnOpenResultText.textContent = t(isDir ? 'Open folder' : 'Open file');
+      } else if (failed > 0 && ok > 0) {
+        setStatus(t('✓ Done: {ok}, failed: {failed}', { ok, failed }), 'warning');
+      } else {
+        setStatus(t('✗ Could not convert files: {failed}', { failed }), 'error');
+      }
+
+      if (extra && extra.extracted_images) {
+        appendLog(t('ℹ Images extracted: {n}', { n: extra.extracted_images }));
+      }
+    },
+
+    onIncomingFiles: ({ paths, tab }) => {
+      if (tab) switchTab(tab);
+      setInputs(tab || state.activeTab, paths);
+    },
+    onIncomingFilesAvailable: receiveIncomingFiles,
+
+  };
+
+  // Start initialization
+  init();
+})();

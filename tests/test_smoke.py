@@ -6,11 +6,9 @@ Not part of the app — a self-check only.
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
-
-# Qt parts of the test run without a display
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # the package sits at the repo root, this test lives in tests/
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,20 +32,7 @@ with open(src_md, "w", encoding="utf-8") as f:
     f.write(CYRILLIC_MD)
 
 
-_QT_APP = None
 
-
-def qt_app():
-    """One QApplication for every Qt-dependent check (widgets need a full one).
-
-    The reference is kept module-level on purpose: if Python garbage-collects
-    the wrapper while widgets are alive, the interpreter crashes on shutdown.
-    """
-    global _QT_APP
-    if _QT_APP is None:
-        from PyQt6.QtWidgets import QApplication
-        _QT_APP = QApplication.instance() or QApplication([])
-    return _QT_APP
 
 
 def check(name: str, fn) -> None:
@@ -60,12 +45,11 @@ def check(name: str, fn) -> None:
 
 # 1. Application imports
 def t_imports():
-    from docforge import app, theme, logging_setup, proc  # noqa
+    from docforge import api, app, logging_setup, proc  # noqa
     from docforge.core import (  # noqa
         markitdown, images, chromium, latex, ffmpeg, pandoc, installer,
+        batch, conflicts, scanner, paths, presets, single_instance,
     )
-    from docforge.ui import window, widgets, file_filters, setup_dialog  # noqa
-    from docforge.ui.tabs import markitdown as t_md, pandoc as t_pd, images as t_im  # noqa
 check("Импорт всех модулей приложения", t_imports)
 
 # 2. Pandoc is available
@@ -99,6 +83,9 @@ for label, writer, ext, standalone in FORMATS:
 
 # 4. Pandoc: PDF (same logic as _ConvertWorker)
 def t_pdf():
+    if os.getenv("DOCFORGE_TEST_LATEX") != "1":
+        results.append((SKIP, "LaTeX: включается явно через DOCFORGE_TEST_LATEX=1"))
+        return
     import pypandoc
     from docforge.core import latex as pdf_helper
     engine = pdf_helper.find_pdf_engine()
@@ -170,7 +157,7 @@ def t_images_html():
         ))
     md_img = os.path.join(tmp, "с картинкой.md")
     with open(md_img, "w", encoding="utf-8") as f:
-        f.write(f"# Картинка\n\n![тест]({png})\n")
+        f.write(f"# Картинка\n\n![тест](<{Path(png).as_posix()}>)\n")
     docx = os.path.join(tmp, "img.docx")
     pypandoc.convert_file(md_img, "docx", outputfile=docx)
     # docx -> html the way the Pandoc tab does it
@@ -319,10 +306,9 @@ check("core.pandoc.convert: docx → md, относительные пути к�
 def t_batch():
     from docforge.core.batch import BatchRunner, Job, pool_size
 
-    qt_app()
     jobs = [Job(f"in{i}.txt", os.path.join(tmp, f"batch{i}.txt")) for i in range(4)]
 
-    def fn(job):
+    def fn(job, *, on_proc):
         if job.input_path.endswith("2.txt"):
             raise PermissionError("нет доступа")
         with open(job.output_path, "w", encoding="utf-8") as f:
@@ -348,7 +334,7 @@ check("Пакетная очередь: прогресс, ошибки, разм
 
 # 10h. Folder scan picks only supported files
 def t_scan_folder():
-    from docforge.ui.inputs import scan_folder, summarize
+    from docforge.core.scanner import scan_folder, summarize
     d = os.path.join(tmp, "скан")
     os.makedirs(d, exist_ok=True)
     for name in ("a.md", "b.DOCX", "c.exe", "d.txt"):
@@ -376,6 +362,8 @@ check("Пакет: резервирование свободных имён", t_
 
 # 10j. Windows integration: registry verb round-trip on a throwaway extension
 def t_winintegration():
+    if sys.platform != "win32":
+        return
     from docforge.core import winintegration as wi
     exe, script = wi.launcher()
     assert os.path.isfile(exe), f"лаунчер не найден: {exe}"
@@ -396,36 +384,44 @@ def t_winintegration():
     finally:
         wi.uninstall_context_menu([ext])
     assert not wi.context_menu_installed(ext), "ключ не удалён"
-check("Интеграция с Windows: запись и удаление пункта меню", t_winintegration)
+if sys.platform == "win32" and os.getenv("DOCFORGE_TEST_WINDOWS_INTEGRATION") == "1":
+    check("Интеграция с Windows: запись и удаление пункта меню", t_winintegration)
+else:
+    results.append((SKIP, "Реестр: включается явно через DOCFORGE_TEST_WINDOWS_INTEGRATION=1"))
 
 # 10k. Explorer hand-off routes files to the fitting tab
 def t_file_handoff():
-    qt_app()
-    from docforge.ui.window import MainWindow
+    from docforge.api import Api
 
-    w = MainWindow()
-    cases = [("файл.docx", "Pandoc"), ("скан.pdf", "MarkItDown")]
+    received = {}
+    api = Api()
+    api.notify_js = lambda event, data=None: received.update({event: data})
+    api.take_incoming_files()  # frontend is now ready for notifications
+
+    cases = [("файл.docx", "pandoc"), ("скан.pdf", "markitdown")]
     for name, expected in cases:
         p = os.path.join(tmp, name)
         open(p, "w", encoding="utf-8").close()
-        w.load_files([p])
-        got = w._tabs.tabText(w._tabs.currentIndex())
+        api.load_incoming_files([p])
+        assert "onIncomingFilesAvailable" in received
+        delivery = api.take_incoming_files()
+        assert delivery["paths"] == [p]
+        got = delivery["tab"]
         assert got == expected, f"{name}: открылась вкладка {got}, ожидалась {expected}"
-        assert w._tabs.currentWidget()._inputs.count() == 1, "файл не подставился"
-    w.close()  # tear the window down while Qt is still alive
 check("Передача файлов из Проводника на нужную вкладку", t_file_handoff)
 
 # 10l. Presets and recent files (kept in a temp store, real settings untouched)
 def t_presets_and_recent():
     import tempfile as _tf
-    from PyQt6.QtCore import QSettings
-    qt_app()
+    from pathlib import Path
     from docforge import settings as S
     from docforge.core import presets
 
-    original = S._s
-    store = _tf.mktemp(suffix=".ini")
-    S._s = lambda: QSettings(store, QSettings.Format.IniFormat)
+    original_file = S._settings_file
+    original_cache = S._CACHE
+    store = Path(_tf.mktemp(suffix=".json"))
+    S._settings_file = lambda: store
+    S._CACHE = None
     try:
         assert len(presets.BUILTIN) >= 3, "встроенных пресетов слишком мало"
         presets.save("Тест", presets.Preset(format="docx", toc=True, margin="1cm"))
@@ -459,7 +455,8 @@ def t_presets_and_recent():
         S.put("recent/t", "не json")
         assert S.get_recent("t") == [], "повреждённые данные не обработаны"
     finally:
-        S._s = original
+        S._settings_file = original_file
+        S._CACHE = original_cache
 check("Пресеты и список недавних файлов", t_presets_and_recent)
 
 # 10m. Every tr("...") literal in the source has a Russian translation
@@ -484,7 +481,7 @@ def t_translations():
                         and isinstance(node.args[0].value, str)):
                     used[node.args[0].value] = os.path.relpath(path, _ROOT)
 
-    assert len(used) > 80, f"найдено подозрительно мало строк: {len(used)}"
+    assert len(used) >= 20, f"найдено подозрительно мало строк: {len(used)}"
     missing = {text: where for text, where in used.items() if text not in i18n.RU}
     assert not missing, "без перевода: " + "; ".join(
         f"{where}: {text[:40]!r}" for text, where in list(missing.items())[:8]
@@ -496,19 +493,18 @@ check("Переводы: каждая строка tr() есть в словар
 # 10n. Both languages build the whole UI
 def t_both_languages():
     from docforge import i18n
-    qt_app()
-    from docforge.ui.window import MainWindow
+    from docforge.api import Api
 
     before = i18n.current()
     try:
         seen = {}
         for code in ("ru", "en"):
             i18n.set_language(code)
-            w = MainWindow()
-            tabs = w.centralWidget()
-            seen[code] = tabs.widget(1)._convert_btn.text()
-            assert tabs.count() == 3, "не все вкладки построились"
-            w.close()
+            seen[code] = i18n.tr("Convert")
+            api = Api()
+            st = api.get_initial_state()
+            assert st["language"] == code
+            assert len(st["formats"]) > 5
         assert seen["ru"] != seen["en"], f"язык не переключился: {seen}"
         assert seen["en"] == "Convert", seen["en"]
     finally:

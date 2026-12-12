@@ -1,19 +1,20 @@
+"""DocForge entry point (pywebview desktop GUI)."""
+import ctypes
 import logging
 import os
+import subprocess
 import sys
+import threading
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication
+import webview
+from webview.dom import DOMEventHandler
 
 from docforge import i18n
-from docforge.core.paths import get_resource_path, init_runtime_environment
+from docforge.api import Api
+from docforge.core.paths import get_resource_path, is_frozen
 from docforge.core.single_instance import SingleInstanceServer, send_to_existing_instance
 from docforge.logging_setup import setup_logging
-from docforge.theme import apply_dark_theme
-from docforge.ui.setup_dialog import ensure_dependencies
-from docforge.ui.window import MainWindow
 
 log = logging.getLogger(__name__)
 
@@ -29,47 +30,126 @@ def _deferred_init() -> None:
         log.debug("Фоновая инициализация ffmpeg: %s", e)
 
 
+def get_ui_path() -> Path:
+    """Find the path to index.html."""
+    candidates = [
+        Path(__file__).resolve().parent / "dist_ui" / "index.html",
+        Path(__file__).resolve().parents[1] / "dist_ui" / "index.html",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+    return candidates[0]
+
+
+def run_shell_command(arguments: list[str]) -> int:
+    """Installer and portable commands report expected failures without a GUI crash."""
+    from docforge.core import winintegration as wi
+    try:
+        if arguments == ["--install-sendto"]:
+            wi.install_sendto()
+        elif arguments and arguments[0] == "--prepare-removal":
+            allowed = {"--prepare-removal", "--remove-data", "--remove-miktex"}
+            if set(arguments) - allowed:
+                raise ValueError("Unknown removal option")
+            if is_frozen():
+                wi.register_cleanup_owner()
+                wi.prepare_cleanup(remove_data="--remove-data" in arguments,
+                                   remove_miktex="--remove-miktex" in arguments, wait_for_exit=False)
+            else:
+                wi.uninstall_context_menu([])
+                wi.uninstall_sendto()
+        else:
+            raise ValueError("Unknown shell command")
+        return 0
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        report = Path(os.environ.get("TEMP", str(Path.home()))) / "DocForge-command.log"
+        try:
+            with report.open("a", encoding="utf-8") as stream:
+                stream.write(f"{arguments!r}: {error}\n")
+        except OSError:
+            pass
+        return 3 if isinstance(error, FileExistsError) else 1
+
+
 def main() -> None:
+    if sys.argv[1:] and sys.argv[1] in {"--install-sendto", "--prepare-removal"}:
+        raise SystemExit(run_shell_command(sys.argv[1:]))
     log_file = setup_logging()
-    init_runtime_environment()
+
+    if is_frozen() and sys.platform == "win32":
+        from docforge.core import winintegration as wi
+        try:
+            wi.register_cleanup_owner()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            log.warning("Cannot register cleanup ownership: %s", error)
 
     # files passed on the command line (Explorer context menu / SendTo)
-    incoming = [a for a in sys.argv[1:] if os.path.isfile(a)]
+    incoming = [os.path.abspath(a) for a in sys.argv[1:] if os.path.isfile(a)]
 
     # Check if another DocForge instance is already running
     if send_to_existing_instance(incoming):
         # Forwarded files to running instance, exit immediately
         sys.exit(0)
 
-    # without this Windows shows the Python icon in the taskbar, not ours
+    # Windows taskbar AppID
     if sys.platform == "win32":
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DocForge")
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DocForge")
+        except Exception:
+            pass
 
-    app = QApplication(sys.argv)
-    app.setApplicationName("DocForge")
-    # language must be known before any widget takes its text
     i18n.load_language()
     icon_path = get_resource_path("app.ico")
-    if icon_path.is_file():
-        app.setWindowIcon(QIcon(str(icon_path)))
 
-    apply_dark_theme(app)
-    ensure_dependencies(app)
+    ui_file = get_ui_path()
+    if not ui_file.is_file():
+        log.warning("Файл интерфейса не найден по пути: %s", ui_file)
 
-    if incoming:
-        log.info("Получено файлов из командной строки: %d", len(incoming))
+    api = Api(incoming_files=incoming)
+    single_server = SingleInstanceServer(api.load_incoming_files)
 
-    window = MainWindow(log_file)
-    single_server = SingleInstanceServer(window.load_files, window)
-    if incoming:
-        window.load_files(incoming)
-    window.show()
-    log.info("Окно показано, лог пишется в %s", log_file)
+    window = webview.create_window(
+        title="DocForge",
+        url=str(ui_file) if ui_file.is_file() else None,
+        js_api=api,
+        width=860,
+        height=620,
+        min_size=(780, 520),
+        background_color="#121316",
+        text_select=True,
+    )
+    api.set_window(window)
+    # pywebview falls back to MSHTML on Windows without WebView2. Our UI
+    # cannot run there. Cancel before the native browser window is created.
+    window.events.initialized += lambda renderer: renderer != "mshtml"
+    window.events.closing += api.on_closing
+    single_server.set_window(window)
 
-    # wire pydub/ffmpeg up in the event loop right after showing window
-    QTimer.singleShot(0, _deferred_init)
+    def bind_drop() -> None:
+        window.dom.document.events.drop += DOMEventHandler(api.on_drop, prevent_default=True)
 
-    ret = app.exec()
-    single_server.close()
-    sys.exit(ret)
+    window.events.loaded += bind_drop
+
+    def on_window_ready() -> None:
+        log.info("Окно инициализировано, лог пишется в %s", log_file)
+        threading.Thread(target=_deferred_init, daemon=True).start()
+
+    try:
+        webview.start(
+            on_window_ready,
+            debug=False,
+            icon=str(icon_path) if icon_path.is_file() else None,
+        )
+        if webview.renderer == "mshtml":
+            message = i18n.tr("Install or repair Microsoft Edge WebView2 Runtime, then restart DocForge.")
+            log.error("%s", message)
+            ctypes.windll.user32.MessageBoxW(None, message, "DocForge", 0x10)
+            raise SystemExit(1)
+    finally:
+        api.shutdown()
+        single_server.close()
+
+
+if __name__ == "__main__":
+    main()
