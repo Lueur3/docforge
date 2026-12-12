@@ -31,6 +31,17 @@ Pandoc can produce PDFs. Use MarkItDown to extract text from PDFs with a text
 layer. Scans require separate OCR. Speech recognition sends audio to Google
 with the language set to `en-US`. Only use recordings you can share with that service.
 
+## License and source code
+
+Copyright © 2026 Lueur3. DocForge 2.0.0 is licensed under the GNU Affero General
+Public License, version 3 only (`AGPL-3.0-only`), without warranty to the extent
+permitted by law. Third-party components retain their own licenses.
+
+Download [DocForge-Source-and-Licenses-2.0.0.zip](https://github.com/Lueur3/docforge/releases/download/v2.0.0/DocForge-Source-and-Licenses-2.0.0.zip)
+for the application source, build scripts, instructions, license texts and
+upstream sources including PyMuPDF, MuPDF, Pandoc and FLAC. This supplement
+leaves the original tag, installer and portable ZIP unchanged.
+
 ---
 
 # DocForge v1.0.1

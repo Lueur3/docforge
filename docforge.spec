@@ -54,10 +54,13 @@ if not bundled_pandoc.is_file() or bundled_pandoc.name.lower() != "pandoc.exe":
 binaries = [(str(bundled_pandoc), "bin")]
 for name in ("COPYRIGHT.txt", "COPYING.rtf"):
     pandoc_license = bundled_pandoc.with_name(name)
-    if pandoc_license.is_file():
-        datas.append((str(pandoc_license), "licenses/pandoc"))
+    if not pandoc_license.is_file():
+        raise RuntimeError(f"Missing Pandoc license file: {pandoc_license}")
+    datas.append((str(pandoc_license), "licenses/pandoc"))
 
 source_files = [ROOT / name for name in ("main.py", "pyproject.toml", "docforge.spec", "build_exe.py")]
+source_files += [ROOT / name for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "build_licenses.py")]
+source_files += list((ROOT / "licenses").glob("*.txt"))
 source_files += [icon_file, ROOT / "docforge/resources/cleanup.ps1", ROOT / "installer.iss",
                  ROOT / "requirements-build.txt"]
 source_files += list((ROOT / "docforge").rglob("*.py"))

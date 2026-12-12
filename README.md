@@ -96,6 +96,12 @@ Cleanup removes this copy’s Windows integration and verified private component
 
 Documents, system tools, shared WebView2 and other copies’ shortcuts are preserved. Changed and unknown component files remain on disk. A changed main component executable preserves the entire component. Directory links and busy files can stop cleanup.
 
+## License and source code
+
+Copyright © 2026 Lueur3. DocForge is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). It comes without warranty to the extent permitted by law. [Third-party components](THIRD_PARTY_NOTICES.md) retain their own licenses.
+
+For version 2.0.0, download `DocForge-Source-and-Licenses-2.0.0.zip` from the [release page](https://github.com/Lueur3/docforge/releases/tag/v2.0.0). It supplements the original installer and portable ZIP with source code, build instructions and license texts.
+
 ## For developers
 
 ### Running from source
