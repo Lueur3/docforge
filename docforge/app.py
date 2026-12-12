@@ -1,4 +1,5 @@
 """DocForge entry point (pywebview desktop GUI)."""
+import ctypes
 import logging
 import os
 import subprocess
@@ -94,7 +95,6 @@ def main() -> None:
     # Windows taskbar AppID
     if sys.platform == "win32":
         try:
-            import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DocForge")
         except Exception:
             pass
@@ -120,6 +120,9 @@ def main() -> None:
         text_select=True,
     )
     api.set_window(window)
+    # pywebview falls back to MSHTML on Windows without WebView2. Our UI
+    # cannot run there. Cancel before the native browser window is created.
+    window.events.initialized += lambda renderer: renderer != "mshtml"
     window.events.closing += api.on_closing
     single_server.set_window(window)
 
@@ -138,6 +141,11 @@ def main() -> None:
             debug=False,
             icon=str(icon_path) if icon_path.is_file() else None,
         )
+        if webview.renderer == "mshtml":
+            message = i18n.tr("Install or repair Microsoft Edge WebView2 Runtime, then restart DocForge.")
+            log.error("%s", message)
+            ctypes.windll.user32.MessageBoxW(None, message, "DocForge", 0x10)
+            raise SystemExit(1)
     finally:
         api.shutdown()
         single_server.close()

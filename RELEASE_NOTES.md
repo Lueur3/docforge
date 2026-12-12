@@ -1,20 +1,31 @@
 # DocForge v2.0.0
 
-DocForge 2.0 is a major architectural release introducing a modern desktop web interface built on Microsoft Edge WebView2, completely eliminating PyQt6 runtime dependencies while maintaining full local conversion capabilities.
+DocForge 2.0 uses Microsoft Edge WebView2 for its desktop interface. The Windows
+x64 build includes Python, Pandoc, MarkItDown and PyMuPDF.
 
 ## What's New in v2.0.0
 
-- **Web-based Modern Desktop GUI**: Migrated from PyQt6 to a high-performance web interface powered by `pywebview` and native Microsoft Edge WebView2.
-- **Dual Themes (Dark & Light)**: Added full support for modern Fluent Dark and Fluent Light themes with high-contrast text, glassmorphic styling, and seamless one-click switching.
-- **Improved Contrast & Legibility**: Re-engineered modal dialogs and component views to enforce WCAG-compliant contrast ratios across all screen modes.
-- **Self-contained Playwright/Chromium Setup**: Fixed component installation in frozen builds by bundling the Playwright driver directly, enabling one-click Chromium downloading without external Python or Node.js requirements.
-- **Pure-Python Core**: Decoupled settings, background threading (`BatchRunner`), and single-instance guards from Qt, reducing executable overhead and memory footprint.
-- **Dynamic Language & Theme Switching**: Switching interface language (Russian/English) and color theme now applies instantly across the UI without application restarts.
+- Switch between English and Russian or light and dark themes without restarting.
+  Settings and presets from Qt are imported once. Existing JSON settings take precedence.
+- Open **Components** to check available tools and install Chromium, ffmpeg or
+  portable MiKTeX individually. PDF output defaults to Chromium. Select LaTeX
+  explicitly to use it. WebView2 and the PDF browser are separate requirements.
+- Choose how to handle existing results for the whole batch. Cancelling stops
+  the queue. Partial output can remain.
+- Uninstalling removes this copy's Windows integration and verified private
+  components. Settings and private MiKTeX are kept unless you choose to remove them.
 
 ## Distribution
 
-- **Installer**: `DocForge-Setup-2.0.0.exe` (per-user Inno Setup installer).
-- **Portable**: `DocForge.exe` inside standalone onedir distribution.
+- Run `DocForge-Setup-2.0.0.exe` for the current Windows user.
+- For portable use, extract all of `DocForge-Portable-2.0.0.zip` and run
+  `DocForge.exe`. Use **Integration → Prepare for removal** before deleting the folder.
+
+## Conversion limits
+
+Pandoc can produce PDFs. Use MarkItDown to extract text from PDFs with a text
+layer. Scans require separate OCR. Speech recognition sends audio to Google
+with the language set to `en-US`. Only use recordings you can share with that service.
 
 ---
 
@@ -34,14 +45,3 @@ DocForge is a desktop graphical interface for Microsoft MarkItDown and Pandoc, p
 
 - **Installer**: `DocForge-Setup-1.0.1.exe` (per-user Inno Setup installer).
 - **Portable**: `DocForge-Portable-v1.0.1.zip` (standalone directory archive).
-
----
-
-## Core Features Overview
-
-- **MarkItDown conversion**: Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), PDF, HTML, and audio/image files to Markdown with automatic media extraction.
-- **Pandoc conversion**: Bidirectional conversions across Markdown, HTML, DOCX, PDF, EPUB, LaTeX, RTF, ODT, and plain text with dual PDF engines (XeLaTeX and Chromium).
-- **Image extraction**: Direct extraction of embedded images from PDF, DOCX, and PPTX documents.
-- **Batch processing**: Multi-file selection, directory scanning, drag-and-drop, worker pool execution, and file overwrite protection.
-- **OS integration**: Optional Windows Explorer context menu and "Send to" menu shortcuts.
-- **Performance**: Instant cold startup (~200–350 ms) via onedir distribution and lazy widget initialization.

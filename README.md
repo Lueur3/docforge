@@ -18,19 +18,19 @@ Every tab works with one file or many:
 - The **▾** button next to the input field reopens one of the last 10 selections
 - With one file selected you name the result exactly; with several you pick an output
   folder and names are derived from the sources
-- Progress is shown as "3 of 12"; the convert button turns into **Cancel** while a batch
-  runs (jobs already started finish, the rest are skipped)
-- Jobs run in a small worker pool. PDF output is forced to one at a time — LaTeX and
-  Chromium are heavy, and two MiKTeX processes installing packages can clash
+- **Cancel** stops queued jobs and interrupts tracked external processes.
+  In-process work may take time to finish. Partial results may remain on disk
+- Jobs run in a small worker pool. PDF files are created one at a time
 - If some results already exist you are asked once for the whole batch: save alongside
   (`name-2`), overwrite, or cancel
 
 ### Windows integration (optional)
 
-The **Integration** button (top-right corner) offers two shortcuts, both written under
-`HKCU` — no administrator rights, and unchecking removes them again:
+Use **Integration** to enable or disable two ways to open files for the current
+user without administrator privileges.
 
-- **Explorer context menu** — right-click a supported file to open it in DocForge
+- **Explorer context menu** — right-click a supported file and choose DocForge.
+  This entry is stored under `HKCU`
 - **SendTo shortcut** — right-click → Send to → DocForge. Better for several files at
   once: they arrive in a single window as one batch
 
@@ -43,6 +43,8 @@ Close DocForge and use Windows **Installed apps** to uninstall it. The uninstall
 removes this copy's shell entries and verified private component files. Settings,
 presets, recent selections, logs and private MiKTeX are kept by default; their
 removal requires a separate choice. Other programs may use MiKTeX.
+If another registered copy uses the same data directory, shared settings and
+logs are kept even when you select data removal.
 
 System Python/Pandoc/ffmpeg, shared WebView2, other copies and documents are kept.
 Unknown, legacy or changed component files are preserved. A link/junction or busy
@@ -65,17 +67,19 @@ with exit code 3 and `%TEMP%\DocForge-command.log`.
 
 Converts any supported file to Markdown using Microsoft's MarkItDown library.
 
-Supported input: Word, PDF, Excel, PowerPoint, HTML, images (with OCR), and more.
+Input examples include DOCX, PDFs with a text layer, XLSX, PPTX and HTML.
+DocForge has no built-in OCR. Run OCR on scans or photographs before converting them.
 
 - Output path is suggested automatically (same directory, `.md` extension)
-- **Extract images** (optional, on by default): MarkItDown embeds images as base64;
-  this option decodes them into an `<output>_media` folder and rewrites links to
-  relative paths, so the Markdown renders with images in any viewer
-- Audio/video support via ffmpeg (optional, installed from the **Components** dialog)
+- **Extract images** saves images returned by MarkItDown as base64 in an
+  `<output>_media` folder and rewrites links to relative paths.
+  Use the **Images** tab for pictures embedded in PDFs
+- Before processing audio, read about [speech recognition](#ffmpeg-and-speech-recognition)
 
 ### Pandoc tab
 
-Full bidirectional conversion between document formats via Pandoc.
+The input and output formats differ. For example, Pandoc produces PDFs.
+Use MarkItDown for PDF to Markdown. Some layout details may be lost in conversion.
 
 Options: table of contents (`--toc`), section numbering (`--number-sections`),
 syntax-highlighting style for code.
@@ -86,9 +90,13 @@ Word document with a table of contents, Markdown for an LLM); your own are saved
 
 For PDF output you can pick the engine and the page margins (default `2cm`, editable):
 
-- **xelatex** (LaTeX) — classic typesetting, great for formulas; handles Cyrillic
-- **Chromium** — renders through a Chromium browser, so the PDF looks like a web page
-  (full width, modern CSS); install it from the **Components** dialog
+- **Chromium** is the default and prints a web page to PDF
+- **LaTeX** is useful for formulas. XeLaTeX is recommended for Cyrillic text
+
+If the selected engine is unavailable, install it in **Components** or choose
+another engine explicitly. DocForge does not switch engines automatically.
+For HTML input, Chromium prints the original page. Table of contents, section
+numbering and code highlighting options do not apply to that path.
 
 | Output format | Extension |
 |---|---|
@@ -108,9 +116,9 @@ For PDF output you can pick the engine and the page margins (default `2cm`, edit
 
 ### Images tab
 
-Extracts embedded images from a file (Word, PowerPoint, PDF, EPUB, etc.) into a
-folder of your choice, without producing any Markdown — just the images. PDF images
-are extracted with PyMuPDF; other formats via MarkItDown.
+PyMuPDF extracts embedded raster images from PDFs. For other formats, only
+images returned as base64 by MarkItDown can be extracted. The tool does not
+render entire pages or vector diagrams as pictures.
 
 ### General
 
@@ -128,10 +136,12 @@ are extracted with PyMuPDF; other formats via MarkItDown.
 
 ## Requirements
 
-- Windows 10 or 11 (with Microsoft Edge WebView2 runtime, preinstalled on modern Windows)
+- Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime. If DocForge reports
+  that WebView2 is unavailable, install or repair the runtime and restart DocForge.
+  Chromium for PDF output is a separate component
 - Python 3.14 or newer (if running from source; tick "Add Python to PATH")
-- Internet for optional component downloads; the EXE includes Pandoc
-- PDF output additionally needs MiKTeX or Playwright Chromium — the setup window can install them for you
+- The Windows build includes Python and Pandoc. Optional component downloads
+  and speech recognition require internet access
 
 ---
 
@@ -140,7 +150,16 @@ are extracted with PyMuPDF; other formats via MarkItDown.
 ### 1. Prebuilt Binaries (recommended)
 
 See [Releases](https://github.com/Lueur3/docforge/releases) for available builds.
-The installer creates a Start menu shortcut. Desktop and SendTo shortcuts are optional.
+The per-user installer creates a Start menu shortcut. SendTo is selected by
+default and the desktop shortcut is optional. To update, close DocForge and
+install the new build in the same folder. For portable use, extract the entire ZIP
+to its own folder and run `DocForge.exe`. Both versions use the current user's
+`%APPDATA%\DocForge` folder by default.
+
+On first launch, open **Components** to view the check results. Each optional
+download requires a separate action. When upgrading from Qt, settings are
+imported once from the registry. Existing JSON values take precedence.
+After explicit data removal, an empty `.qt-imported` marker prevents reimport.
 
 ### 2. Run from source (for development)
 
@@ -167,10 +186,13 @@ are preserved. Repair a damaged EXE core by reinstalling DocForge; the app does 
 
 ## Optional components
 
-### ffmpeg — audio and video
+### ffmpeg and speech recognition
 
-Enables converting audio and video files in the MarkItDown tab
-(e.g. extracting transcripts from `.mp3`, `.mp4`, `.wav`).
+The MarkItDown file picker includes `.mp3`, `.m4a` and `.wav`. ffmpeg decodes
+compressed audio. **For speech recognition the library sends audio to Google**
+using the `en-US` language setting. Only process recordings you can share with
+that service. The ffmpeg check verifies local decoding. It does not test service
+availability or transcription.
 
 **Components** downloads the FFmpeg 9.1 build from
 [GyanD](https://github.com/GyanD/codexffmpeg/releases/tag/9.1), licensed under GPLv3.
@@ -196,8 +218,7 @@ MiKTeX Console.
 
 ### Chromium — browser-style PDF
 
-An alternative PDF engine that renders through a Chromium browser (via Playwright), so the
-PDF looks like a web page — full width, modern CSS — rather than a LaTeX document. Pick it
+The default PDF engine renders web pages in Chromium through Playwright. Pick it
 in the Pandoc tab's **PDF — engine** dropdown. Installed from the **Components** dialog
 using its individual button. The EXE includes Playwright and its driver; a compatible
 Chromium is downloaded into the private DocForge folder, preserving other projects' shared Playwright caches.
@@ -229,7 +250,8 @@ Chromium is downloaded into the private DocForge folder, preserving other projec
 2. Choose the destination folder
 3. Click **Extract images**
 
-The status line at the bottom shows the latest result; **Details** toggles an inline log console, and **Open file / Open folder** opens the result directly in Explorer.
+The status line shows the latest result. **Details** opens the log panel.
+**Open file** uses the default application. **Open folder** opens Explorer.
 
 ---
 
@@ -262,6 +284,19 @@ directory for portable use. With Inno Setup 6 installed, the script also creates
 `dist/DocForge-Setup-<version>.exe`. Pass `--require-installer` to require this step.
 Set the version in `docforge/__init__.py` and rebuild the EXE before compiling
 `installer.iss`, which reads the version from the executable.
+
+To verify a build that includes the installer, use `--require-installer`
+and run these commands from the repository root in PowerShell.
+
+```powershell
+$version = python -c "from docforge import __version__; print(__version__)"
+Compress-Archive -Path "dist/DocForge/*" -DestinationPath "dist/DocForge-Portable-$version.zip"
+python tests/check_distribution.py
+```
+
+The check compares the manifest against the sources and the ZIP contents
+against the build directory. It reports SHA-256 hashes for the EXE, installer
+and ZIP without running the installer.
 
 ---
 

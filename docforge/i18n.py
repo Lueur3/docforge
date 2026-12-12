@@ -66,6 +66,8 @@ def tr(text: str) -> str:
 # English source → Russian. Keys must match the tr() literals exactly.
 RU: dict[str, str] = {
     # --- window, common buttons -------------------------------------------
+    "Install or repair Microsoft Edge WebView2 Runtime, then restart DocForge.":
+        "Установите или восстановите Microsoft Edge WebView2 Runtime и запустите DocForge снова.",
     "Components": "Компоненты",
     "Integration": "Интеграция",
     "Install or check ffmpeg, MiKTeX, Chromium and the core":

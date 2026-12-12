@@ -56,6 +56,9 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress
 
+      - name: Check WebView2 fallback handling
+        run: python -m unittest discover -s tests -p test_webview_runtime.py
+
       - name: Build executable and Inno Setup installer
         run: |
           python build_exe.py --require-installer
@@ -64,6 +67,9 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path "dist/DocForge/*" -DestinationPath "dist/DocForge-Portable-$env:DOCFORGE_VERSION.zip"
+
+      - name: Verify packaged files and print checksums
+        run: python tests/check_distribution.py
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
